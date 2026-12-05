@@ -12,6 +12,7 @@ const assert = require('assert');
 const http = require('http');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const crypto = require('crypto');
 
 // 設置環境變數
@@ -646,16 +647,20 @@ async function runExportSuiteTests() {
     });
 
     // 模擬攻擊者直接修改 license.json 檔案中的 email 或 isPro
-    const licFile = path.join(process.env.APPDATA || process.env.HOME, '.photoautocrop', 'license.json');
-    if (fs.existsSync(licFile)) {
-      const raw = JSON.parse(fs.readFileSync(licFile, 'utf8'));
-      raw.email = 'hacker@tamper.com'; // 竄改 email，但簽名仍是原來的
-      fs.writeFileSync(licFile, JSON.stringify(raw, null, 2), 'utf8');
+    const home = process.env.HOME || os.homedir() || '';
+    const configBase = process.env.APPDATA ||
+      (process.platform === 'darwin'
+        ? path.join(home, 'Library', 'Application Support')
+        : path.join(home, '.config'));
+    const licFile = path.join(configBase, 'PhotoAutoCrop', 'license.json');
+    assert.strictEqual(fs.existsSync(licFile), true, `授權憑證檔必須存在於 ${licFile}`);
+    const raw = JSON.parse(fs.readFileSync(licFile, 'utf8'));
+    raw.email = 'hacker@tamper.com'; // 竄改 email，但簽名仍是原來的
+    fs.writeFileSync(licFile, JSON.stringify(raw, null, 2), 'utf8');
 
-      const checked = serverModule.readLicenseConfig();
-      assert.strictEqual(checked.isPro, false, '竄改憑證後 isPro 必須強制重設為 false');
-      assert.strictEqual(checked.tampered, true, '系統必須標記 tampered: true');
-    }
+    const checked = serverModule.readLicenseConfig();
+    assert.strictEqual(checked.isPro, false, '竄改憑證後 isPro 必須強制重設為 false');
+    assert.strictEqual(checked.tampered, true, '系統必須標記 tampered: true');
   });
 
   await test('Group 4', '4.6 清除授權重置為試用版 (POST /api/clear-license)', async () => {

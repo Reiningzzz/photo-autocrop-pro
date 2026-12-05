@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, ipcMain, Menu, dialog } = require('electron');
+const { app, BrowserWindow, shell, ipcMain, Menu, dialog, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -28,9 +28,32 @@ if (app.isPackaged || !process.env.NODE_ENV) {
 const { startServer } = require('./server');
 
 let mainWindow = null;
+let httpServer = null;
+let isQuitting = false;
 const SERVER_PORT = 3300;
 let activeServerPort = SERVER_PORT;
 let isServerReady = false;
+
+function isLocalAppOrigin(urlStr) {
+  if (!isServerReady || !urlStr) return false;
+  try {
+    return new URL(urlStr).origin === `http://localhost:${activeServerPort}`;
+  } catch (_) {
+    return false;
+  }
+}
+
+function closeHttpServer() {
+  if (httpServer) {
+    try {
+      if (typeof httpServer.closeAllConnections === 'function') {
+        httpServer.closeAllConnections();
+      }
+      httpServer.close();
+    } catch (_) {}
+    httpServer = null;
+  }
+}
 
 /**
  * 設置跨平台系統選單：
@@ -117,7 +140,28 @@ function createWindow(port) {
   mainWindow.webContents.on('will-navigate', (event, url) => {
     if (!url.startsWith(appUrl)) {
       event.preventDefault();
-      shell.openExternal(url);
+      if (url.startsWith('http:') || url.startsWith('https:')) {
+        shell.openExternal(url);
+      }
+    }
+  });
+
+  mainWindow.webContents.on('will-prevent-unload', (event) => {
+    if (isQuitting || !mainWindow || mainWindow.isDestroyed()) {
+      event.preventDefault();
+      return;
+    }
+    const choice = dialog.showMessageBoxSync(mainWindow, {
+      type: 'question',
+      buttons: ['Leave', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      title: 'Confirm Exit',
+      message: 'You have unsaved or unexported photo cropping progress.',
+      detail: 'Are you sure you want to leave and discard unexported changes?'
+    });
+    if (choice === 0) {
+      event.preventDefault();
     }
   });
 
@@ -171,6 +215,23 @@ app.whenReady().then(() => {
   log('app.whenReady 觸發');
   setupApplicationMenu();
 
+  session.defaultSession.setPermissionCheckHandler((webContents, permission, requestingOrigin) => {
+    if (permission === 'fileSystem') {
+      const origin = requestingOrigin || (webContents ? webContents.getURL() : '');
+      return isLocalAppOrigin(origin);
+    }
+    return false;
+  });
+
+  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    if (permission === 'fileSystem') {
+      const origin = (details && details.requestingUrl) || (webContents ? webContents.getURL() : '');
+      callback(isLocalAppOrigin(origin));
+      return;
+    }
+    callback(false);
+  });
+
   try {
     startServer(SERVER_PORT, (err, res) => {
       if (err) {
@@ -178,6 +239,7 @@ app.whenReady().then(() => {
         app.quit();
         return;
       }
+      httpServer = res.server || null;
       activeServerPort = res.port;
       isServerReady = true;
       log('本地伺服器已啟動在 port ' + activeServerPort);
@@ -199,8 +261,17 @@ app.whenReady().then(() => {
   });
 });
 
+app.on('before-quit', () => {
+  isQuitting = true;
+});
+
+app.on('will-quit', () => {
+  closeHttpServer();
+});
+
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
+    closeHttpServer();
     app.quit();
   }
 });

@@ -226,7 +226,13 @@ function createStaticServer() {
     res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
 
-    const parsedUrl = new URL(req.url, 'http://127.0.0.1');
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(req.url, 'http://127.0.0.1');
+    } catch (_) {
+      res.writeHead(400, { 'Content-Type': 'text/plain' });
+      return res.end('400 Bad Request');
+    }
     const pathname = parsedUrl.pathname;
 
     // ── API 路由 1: 查詢當前授權狀態 (GET /api/license-status) ──
@@ -286,9 +292,26 @@ function createStaticServer() {
         }));
       }
 
+      const MAX_VERIFY_BODY_BYTES = 64 * 1024;
       let body = '';
-      req.on('data', chunk => body += chunk);
+      let bodyBytes = 0;
+      let aborted = false;
+      req.on('data', (chunk) => {
+        if (aborted) return;
+        bodyBytes += Buffer.isBuffer(chunk) ? chunk.length : Buffer.byteLength(chunk);
+        if (bodyBytes > MAX_VERIFY_BODY_BYTES) {
+          aborted = true;
+          if (!res.headersSent) {
+            res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ success: false, message: 'Payload Too Large' }));
+          }
+          req.destroy();
+          return;
+        }
+        body += chunk;
+      });
       req.on('end', async () => {
+        if (aborted) return;
         try {
           const { licenseKey } = JSON.parse(body || '{}');
           const cleanKey = (licenseKey || '').trim();
@@ -356,7 +379,14 @@ function createStaticServer() {
       return res.end('405 Method Not Allowed');
     }
 
-    const safeUrl = decodeURI(pathname);
+    let safeUrl;
+    try {
+      safeUrl = decodeURI(pathname);
+    } catch (_) {
+      res.writeHead(400, { 'Content-Type': 'text/plain' });
+      return res.end('400 Bad Request');
+    }
+
     let relativePath;
     if (safeUrl === '/' || safeUrl === '/index.html') {
       relativePath = 'index.html';
@@ -365,9 +395,10 @@ function createStaticServer() {
     } else {
       relativePath = safeUrl.replace(/^\/+/, '');
     }
-    let filePath = path.normalize(path.join(ROOT_DIR, relativePath));
+    const filePath = path.resolve(ROOT_DIR, relativePath);
+    const relFromRoot = path.relative(ROOT_DIR, filePath);
 
-    if (!filePath.startsWith(ROOT_DIR)) {
+    if (!relFromRoot || relFromRoot.startsWith('..') || path.isAbsolute(relFromRoot) || relFromRoot.split(/[\\/]/).some(seg => seg.startsWith('.'))) {
       res.writeHead(403, { 'Content-Type': 'text/plain' });
       return res.end('403 Forbidden');
     }
@@ -394,7 +425,16 @@ function createStaticServer() {
         return res.end();
       }
 
-      fs.createReadStream(filePath).pipe(res);
+      const stream = fs.createReadStream(filePath);
+      stream.on('error', () => {
+        if (!res.headersSent) {
+          res.writeHead(500, { 'Content-Type': 'text/plain' });
+          res.end('500 Internal Server Error');
+        } else {
+          res.destroy();
+        }
+      });
+      stream.pipe(res);
     });
   });
 }

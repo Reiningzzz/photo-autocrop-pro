@@ -275,7 +275,7 @@
     a.href = url;
     a.download = `photo_annotations_${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
 
   /**
@@ -312,7 +312,7 @@
     a.href = url;
     a.download = filename;
     a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
 
   /**

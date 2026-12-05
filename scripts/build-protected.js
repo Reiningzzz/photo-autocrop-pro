@@ -173,6 +173,7 @@ function main() {
     console.log('[4/4] 打包完成！');
   } catch (err) {
     console.error('❌ 打包流程異常:', err.message);
+    process.exitCode = 1;
   } finally {
     if (!isOnlyObfuscate) {
       restoreFiles();

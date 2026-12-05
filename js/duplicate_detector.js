@@ -63,107 +63,135 @@
      */
     async scanDuplicates(photos, photoDetector, thresholdDist = 7) {
       const items = [];
-
-      // 1. 搜集所有已標註框
-      for (let pIdx = 0; pIdx < photos.length; pIdx++) {
-        const photo = photos[pIdx];
-        if (!photo.regions || !photo.regions.length) continue;
-        let img = photo.imageObj;
-        let isTempLoaded = false;
-        if (!img && photo.fileBlob) {
-          img = await new Promise(res => {
-            const temp = new Image();
-            const u = URL.createObjectURL(photo.fileBlob);
-            temp.onload = () => res(temp);
-            temp.onerror = () => res(null);
-            temp.src = u;
-          });
-          isTempLoaded = true;
-        }
-        if (!img) continue;
-
-        photo.regions.forEach((reg, rIdx) => {
-          items.push({
-            photoIndex: pIdx,
-            photoName: photo.name,
-            photoId: photo.id,
-            imageObj: img,
-            isTempLoaded,
-            regionId: reg.id,
-            regionIndex: reg.subIndex || (rIdx + 1),
-            outputName: reg.outputName,
-            corners: reg.corners,
-            rotation: reg.rotation || 0,
-            regionObj: reg
-          });
-        });
-      }
-
-      if (items.length < 2) {
-        return { duplicates: [], totalChecked: items.length, matchedRegionIds: [] };
-      }
-
-      // 2. 高速計算每個框的 dHash (不呼叫 toDataURL)
+      const tempImages = new Set();
       const fingerprints = [];
-      for (const item of items) {
-        let warped = photoDetector.cropAndWarp(item.imageObj, item.corners);
-        if (item.rotation) {
-          warped = photoDetector.rotateCanvas(warped, item.rotation);
-        }
-        const hash = this.computeDHash(warped);
-        if (item.isTempLoaded && item.imageObj) { try { item.imageObj.src = ""; } catch(_) {} item.imageObj = null; }
-        fingerprints.push({
-          item,
-          warpedCanvas: warped,
-          hash,
-          width: warped.width,
-          height: warped.height
-        });
-      }
 
-      // 3. 兩兩快速比對漢明距離
-      const duplicates = [];
-      const matchedPairs = new Set();
-
-      for (let i = 0; i < fingerprints.length; i++) {
-        for (let j = i + 1; j < fingerprints.length; j++) {
-          const fpA = fingerprints[i];
-          const fpB = fingerprints[j];
-
-          const dist = this.hammingDistance(fpA.hash, fpB.hash);
-          if (dist <= thresholdDist) {
-            const similarity = Math.round(((64 - dist) / 64) * 100);
-
-            // 僅對真正重複的兩張相片，生成輕量預覽 DataURL
-            const thumbA = this._makeSmallPreview(fpA.warpedCanvas);
-            const thumbB = this._makeSmallPreview(fpB.warpedCanvas);
-
-            const scoreA = fpA.width * fpA.height;
-            const scoreB = fpB.width * fpB.height;
-            const keep = scoreA >= scoreB ? 'A' : 'B';
-
-            duplicates.push({
-              id: `dup_${fpA.item.regionId}_${fpB.item.regionId}`,
-              itemA: fpA.item,
-              itemB: fpB.item,
-              fpA: { width: fpA.width, height: fpA.height, previewDataUrl: thumbA },
-              fpB: { width: fpB.width, height: fpB.height, previewDataUrl: thumbB },
-              distance: dist,
-              similarity,
-              recommendedKeep: keep
+      try {
+        // 1. 搜集所有已標註框
+        for (let pIdx = 0; pIdx < photos.length; pIdx++) {
+          const photo = photos[pIdx];
+          if (!photo.regions || !photo.regions.length) continue;
+          let img = photo.imageObj;
+          let isTempLoaded = false;
+          if (!img && photo.fileBlob) {
+            img = await new Promise(res => {
+              const temp = new Image();
+              const u = URL.createObjectURL(photo.fileBlob);
+              temp.onload = () => {
+                try { URL.revokeObjectURL(u); } catch (_) {}
+                res(temp);
+              };
+              temp.onerror = () => {
+                try { URL.revokeObjectURL(u); } catch (_) {}
+                res(null);
+              };
+              temp.src = u;
             });
+            if (img) {
+              tempImages.add(img);
+              isTempLoaded = true;
+            }
+          }
+          if (!img) continue;
 
-            matchedPairs.add(fpA.item.regionId);
-            matchedPairs.add(fpB.item.regionId);
+          photo.regions.forEach((reg, rIdx) => {
+            items.push({
+              photoIndex: pIdx,
+              photoName: photo.name,
+              photoId: photo.id,
+              imageObj: img,
+              isTempLoaded,
+              regionId: reg.id,
+              regionIndex: reg.subIndex || (rIdx + 1),
+              outputName: reg.outputName,
+              corners: reg.corners,
+              rotation: reg.rotation || 0,
+              regionObj: reg
+            });
+          });
+        }
+
+        if (items.length < 2) {
+          return { duplicates: [], totalChecked: items.length, matchedRegionIds: [] };
+        }
+
+        // 2. 高速計算每個框的 dHash (不呼叫 toDataURL)
+        for (const item of items) {
+          let warped = photoDetector.cropAndWarp(item.imageObj, item.corners);
+          if (item.rotation) {
+            warped = photoDetector.rotateCanvas(warped, item.rotation);
+          }
+          const hash = this.computeDHash(warped);
+          fingerprints.push({
+            item,
+            warpedCanvas: warped,
+            hash,
+            width: warped.width,
+            height: warped.height
+          });
+        }
+
+        // 3. 兩兩快速比對漢明距離
+        const duplicates = [];
+        const matchedPairs = new Set();
+
+        for (let i = 0; i < fingerprints.length; i++) {
+          for (let j = i + 1; j < fingerprints.length; j++) {
+            const fpA = fingerprints[i];
+            const fpB = fingerprints[j];
+
+            const dist = this.hammingDistance(fpA.hash, fpB.hash);
+            if (dist <= thresholdDist) {
+              const similarity = Math.round(((64 - dist) / 64) * 100);
+
+              // 僅對真正重複的兩張相片，生成輕量預覽 DataURL
+              const thumbA = this._makeSmallPreview(fpA.warpedCanvas);
+              const thumbB = this._makeSmallPreview(fpB.warpedCanvas);
+
+              const scoreA = fpA.width * fpA.height;
+              const scoreB = fpB.width * fpB.height;
+              const keep = scoreA >= scoreB ? 'A' : 'B';
+
+              duplicates.push({
+                id: `dup_${fpA.item.regionId}_${fpB.item.regionId}`,
+                itemA: fpA.item,
+                itemB: fpB.item,
+                fpA: { width: fpA.width, height: fpA.height, previewDataUrl: thumbA },
+                fpB: { width: fpB.width, height: fpB.height, previewDataUrl: thumbB },
+                distance: dist,
+                similarity,
+                recommendedKeep: keep
+              });
+
+              matchedPairs.add(fpA.item.regionId);
+              matchedPairs.add(fpB.item.regionId);
+            }
+          }
+        }
+
+        return {
+          duplicates,
+          totalChecked: items.length,
+          matchedRegionIds: Array.from(matchedPairs)
+        };
+      } finally {
+        for (const item of items) {
+          if (item.isTempLoaded) {
+            item.imageObj = null;
+          }
+        }
+        for (const tempImg of tempImages) {
+          try { tempImg.src = ''; } catch (_) {}
+        }
+        tempImages.clear();
+        for (const fp of fingerprints) {
+          if (fp.warpedCanvas) {
+            fp.warpedCanvas.width = 1;
+            fp.warpedCanvas.height = 1;
+            fp.warpedCanvas = null;
           }
         }
       }
-
-      return {
-        duplicates,
-        totalChecked: items.length,
-        matchedRegionIds: Array.from(matchedPairs)
-      };
     }
 
     /**
@@ -181,7 +209,10 @@
         smallC.height = th;
         const sCtx = smallC.getContext('2d');
         sCtx.drawImage(canvas, 0, 0, tw, th);
-        return smallC.toDataURL('image/jpeg', 0.80);
+        const dataUrl = smallC.toDataURL('image/jpeg', 0.80);
+        smallC.width = 1;
+        smallC.height = 1;
+        return dataUrl;
       } catch (e) {
         return '';
       }
