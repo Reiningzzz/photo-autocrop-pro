@@ -648,7 +648,7 @@ const I18N_LOCALES = {
     "license_key_field_label": "Gumroad License Key",
     "gemini_key_field_label": "Google Gemini API Key",
     "desktop_client_64bit": "64-bit Desktop Client",
-    "about_version_label": "v1.0.0 Commercial Release",
+    "about_version_label": "v1.0.1 Commercial Release",
     "snapshot_label_auto": "Auto Snapshot",
     "snapshot_label_pre_clear": "Pre-Clear Backup",
     "snapshot_label_manual": "Manual Snapshot"
@@ -1297,7 +1297,7 @@ const I18N_LOCALES = {
     "license_key_field_label": "Gumroad 商業授權金鑰",
     "gemini_key_field_label": "Google Gemini API 金鑰",
     "desktop_client_64bit": "64 位元桌面用戶端",
-    "about_version_label": "v1.0.0 商業正式版",
+    "about_version_label": "v1.0.1 商業正式版",
     "snapshot_label_auto": "自動快照",
     "snapshot_label_pre_clear": "清空前防呆備份",
     "snapshot_label_manual": "手動快照"
@@ -1946,7 +1946,7 @@ const I18N_LOCALES = {
     "license_key_field_label": "Gumroad 商业授权密钥",
     "gemini_key_field_label": "Google Gemini API 密钥",
     "desktop_client_64bit": "64 位桌面客户端",
-    "about_version_label": "v1.0.0 商业正式版",
+    "about_version_label": "v1.0.1 商业正式版",
     "snapshot_label_auto": "自动快照",
     "snapshot_label_pre_clear": "清空前防误删备份",
     "snapshot_label_manual": "手动快照"
@@ -2595,7 +2595,7 @@ const I18N_LOCALES = {
     "license_key_field_label": "Gumroad ライセンスキー",
     "gemini_key_field_label": "Google Gemini API キー",
     "desktop_client_64bit": "64ビット デスクトップクライアント",
-    "about_version_label": "v1.0.0 商用リリース版",
+    "about_version_label": "v1.0.1 商用リリース版",
     "snapshot_label_auto": "自動スナップショット",
     "snapshot_label_pre_clear": "クリア前自動バックアップ",
     "snapshot_label_manual": "手動スナップショット"
@@ -3244,7 +3244,7 @@ const I18N_LOCALES = {
     "license_key_field_label": "Gumroad-Lizenzschlüssel",
     "gemini_key_field_label": "Google Gemini API-Schlüssel",
     "desktop_client_64bit": "64-Bit Desktop-Client",
-    "about_version_label": "v1.0.0 Kommerzielle Veröffentlichung",
+    "about_version_label": "v1.0.1 Kommerzielle Veröffentlichung",
     "snapshot_label_auto": "Automatischer Schnappschuss",
     "snapshot_label_pre_clear": "Sicherung vor dem Leeren",
     "snapshot_label_manual": "Manueller Schnappschuss"
@@ -3893,7 +3893,7 @@ const I18N_LOCALES = {
     "license_key_field_label": "Clé de licence Gumroad",
     "gemini_key_field_label": "Clé API Google Gemini",
     "desktop_client_64bit": "Client de bureau 64 bits",
-    "about_version_label": "v1.0.0 Version commerciale",
+    "about_version_label": "v1.0.1 Version commerciale",
     "snapshot_label_auto": "Instantané automatique",
     "snapshot_label_pre_clear": "Sauvegarde avant effacement",
     "snapshot_label_manual": "Instantané manuel"
@@ -4542,7 +4542,7 @@ const I18N_LOCALES = {
     "license_key_field_label": "Clave de licencia de Gumroad",
     "gemini_key_field_label": "Clave de API de Google Gemini",
     "desktop_client_64bit": "Cliente de escritorio de 64 bits",
-    "about_version_label": "v1.0.0 Versión comercial",
+    "about_version_label": "v1.0.1 Versión comercial",
     "snapshot_label_auto": "Instantánea automática",
     "snapshot_label_pre_clear": "Copia previa al vaciado",
     "snapshot_label_manual": "Instantánea manual"

@@ -1,6 +1,6 @@
 {
     "name": "photo-autocrop-pro",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "description": "PhotoAutoCrop Pro - 自動裁切照片邊框與批次處理工作台",
     "main": "main.js",
     "scripts": {
