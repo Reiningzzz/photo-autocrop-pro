@@ -40,8 +40,8 @@ class PhotoDetector {
       if (typeof cv !== 'undefined' && cv.Mat) {
         this.isReady = true;
         resolve(true);
-      } else if (typeof window === 'undefined') {
-        // Node.js 單元測試環境下若無全域 cv，安全返回 false，不啟動常駐計時器
+      } else if (typeof window === 'undefined' || typeof document === 'undefined') {
+        // Node.js 單元測試環境（含 mock window）下若無 DOM/全域 cv，安全返回 false，不啟動常駐計時器
         resolve(false);
       } else {
         const interval = setInterval(() => {
@@ -454,6 +454,91 @@ class PhotoDetector {
   }
 
   /**
+   * 計算四邊形真實面積 (鞋帶公式) 與軸向對齊包圍盒
+   * @param {Array<{x:number, y:number}>} corners
+   * @returns {{ quadArea: number, bbox: {x1:number, y1:number, x2:number, y2:number}, bboxArea: number }}
+   */
+  _measureQuad(corners) {
+    let quadArea = 0;
+    let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+    for (let i = 0; i < 4; i++) {
+      const p1 = corners[i];
+      const p2 = corners[(i + 1) % 4];
+      quadArea += (p1.x * p2.y - p2.x * p1.y);
+      if (p1.x < x1) x1 = p1.x;
+      if (p1.y < y1) y1 = p1.y;
+      if (p1.x > x2) x2 = p1.x;
+      if (p1.y > y2) y2 = p1.y;
+    }
+    return {
+      quadArea: Math.abs(quadArea) * 0.5,
+      bbox: { x1, y1, x2, y2 },
+      bboxArea: Math.max(1, (x2 - x1) * (y2 - y1))
+    };
+  }
+
+  /**
+   * 計算內框落入外框 AABB 範圍的比例 (0.0 ~ 1.0)
+   * @param {{bbox:{x1:number,y1:number,x2:number,y2:number}}} outer
+   * @param {{bbox:{x1:number,y1:number,x2:number,y2:number}, bboxArea:number}} inner
+   * @returns {number}
+   */
+  _containmentRatio(outer, inner) {
+    const ix1 = Math.max(outer.bbox.x1, inner.bbox.x1);
+    const iy1 = Math.max(outer.bbox.y1, inner.bbox.y1);
+    const ix2 = Math.min(outer.bbox.x2, inner.bbox.x2);
+    const iy2 = Math.min(outer.bbox.y2, inner.bbox.y2);
+    const inter = Math.max(0, ix2 - ix1) * Math.max(0, iy2 - iy1);
+    return inter / Math.max(1, inner.bboxArea);
+  }
+
+  /**
+   * 抑制包含複數獨立子相片的整頁相簿母框，以及低實心度的背景黏連包圍框
+   * @param {Array} candidates
+   * @returns {Array}
+   */
+  _suppressContainerCandidates(candidates) {
+    if (!candidates || candidates.length <= 1) return candidates || [];
+
+    const filtered = [];
+    for (let i = 0; i < candidates.length; i++) {
+      const parent = candidates[i];
+      const innerCandidates = [];
+
+      for (let j = 0; j < candidates.length; j++) {
+        if (i === j) continue;
+        const child = candidates[j];
+        if (child.quadAreaFull < parent.quadAreaFull * 0.70 && this._containmentRatio(parent, child) >= 0.80) {
+          innerCandidates.push(child);
+        }
+      }
+
+      if (innerCandidates.length > 0) {
+        const distinctChildren = this._applyNMS(innerCandidates, 0.30);
+        const validChildren = distinctChildren.filter(c => c.quadAreaRatio >= 0.03 && c.fillRatio >= 0.40);
+        const childAreaSum = validChildren.reduce((sum, c) => sum + c.quadAreaFull, 0);
+
+        // 1. 包含 >= 2 張互不重疊且面積佔比足夠的子相片 -> 判定為整頁相簿或整圖父容器母框
+        if (validChildren.length >= 2 && childAreaSum >= parent.quadAreaFull * 0.18) {
+          continue;
+        }
+
+        // 2. 低實心度且內部已存在更緊湊子相片 -> 判定為高光/反光與相片誤併之虛胖包圍框
+        const hasMoreCompactChild = distinctChildren.some(
+          c => c.quadAreaRatio >= 0.03 && c.quadAreaFull < parent.quadAreaFull * 0.65 && c.fillRatio > parent.fillRatio
+        );
+        if (parent.fillRatio < 0.65 && hasMoreCompactChild) {
+          continue;
+        }
+      }
+
+      filtered.push(parent);
+    }
+
+    return filtered;
+  }
+
+  /**
    * 非極大值抑制 (IoU NMS) - 剔除跨分割策略檢出之重疊冗餘候選框
    * @param {Array<{corners: Array<{x:number, y:number}>, score: number, area: number}>} candidates 
    * @param {number} iouThreshold 
@@ -562,6 +647,8 @@ class PhotoDetector {
       // 4. 三重互補分割流 (暗底 Otsu / 亮底 Otsu / Canny 邊緣閉合)
       const minArea = (proxyW * proxyH) * (options.minAreaRatio || 0.015);
       const maxArea = (proxyW * proxyH) * (options.maxAreaRatio || 0.92);
+      const maxQuadRatio = options.maxAreaRatio || 0.95;
+      const totalFullArea = iw * ih;
 
       const threshPos = new cv.Mat();
       matsToDelete.push(threshPos);
@@ -581,9 +668,9 @@ class PhotoDetector {
       cv.morphologyEx(edges, closed, cv.MORPH_CLOSE, kernel);
 
       const streams = [
-        { mat: threshInv, weight: 1.0 },
-        { mat: threshPos, weight: 0.95 },
-        { mat: closed, weight: 0.90 }
+        { mat: threshInv, weight: 1.0, retr: cv.RETR_CCOMP },
+        { mat: threshPos, weight: 0.95, retr: cv.RETR_CCOMP },
+        { mat: closed, weight: 0.90, retr: cv.RETR_EXTERNAL }
       ];
 
       const candidates = [];
@@ -593,9 +680,13 @@ class PhotoDetector {
         const hierarchy = new cv.Mat();
         matVectorsToDelete.push(contours);
         matsToDelete.push(hierarchy);
-        cv.findContours(stream.mat, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+        cv.findContours(stream.mat, contours, hierarchy, stream.retr, cv.CHAIN_APPROX_SIMPLE);
 
         for (let i = 0; i < contours.size(); i++) {
+          // RETR_CCOMP 下僅取頂層實心前景 (parent < 0)，跳過孔洞邊界但保留嵌套於相簿頁內的獨立相片
+          if (stream.retr === cv.RETR_CCOMP && hierarchy.intPtr(0, i)[3] >= 0) {
+            continue;
+          }
           const c = contours.get(i);
           let approx = null;
           try {
@@ -610,7 +701,9 @@ class PhotoDetector {
             cv.approxPolyDP(c, approx, 0.02 * peri, true);
 
             let quadPts = null;
+            let isPoly4 = false;
             if (approx.rows === 4 && cv.isContourConvex(approx)) {
+              isPoly4 = true;
               quadPts = [];
               for (let pIdx = 0; pIdx < 4; pIdx++) {
                 quadPts.push({
@@ -643,19 +736,32 @@ class PhotoDetector {
             const aspect = Math.max(w, h) / Math.max(1, Math.min(w, h));
             if (aspect > 5.5) continue;
 
-            // 計算選框綜合質量分數
+            // 幾何合理性過濾：防止空心外框膨脹覆蓋全圖，並剔除填滿度過低之背景環繞輪廓
+            const geom = this._measureQuad(ordered);
+            const quadAreaRatio = geom.quadArea / Math.max(1, totalFullArea);
+            const contourAreaFull = area / (scale * scale);
+            const fillRatio = contourAreaFull / Math.max(1, geom.quadArea);
+            if (quadAreaRatio > maxQuadRatio || fillRatio < 0.35) continue;
+
+            // 計算選框綜合質量分數 (兼顧面積佔比、實心完整度、長寬比與標準四邊形擬合)
             const idealAspects = [1.333, 1.5, 1.0, 1.414];
             let aspectScore = 0.5;
             for (const ideal of idealAspects) {
               const diff = Math.abs(aspect - ideal);
               if (diff < 0.25) aspectScore = Math.max(aspectScore, 1.0 - diff);
             }
-            const score = (area / (proxyW * proxyH)) * 0.4 + aspectScore * 0.6 * stream.weight;
+            const clampedFill = Math.min(1.0, fillRatio);
+            const score = quadAreaRatio * 0.25 + clampedFill * 0.35 + aspectScore * 0.40 * stream.weight + (isPoly4 ? 0.05 : 0);
 
             candidates.push({
               corners: ordered,
               score: score,
-              area: area
+              area: area,
+              quadAreaFull: geom.quadArea,
+              quadAreaRatio: quadAreaRatio,
+              fillRatio: fillRatio,
+              bbox: geom.bbox,
+              bboxArea: geom.bboxArea
             });
           } finally {
             safeDelete(approx);
@@ -664,10 +770,14 @@ class PhotoDetector {
         }
       }
 
-      // 5. IoU NMS 去重
-      const nmsResults = this._applyNMS(candidates, 0.38);
+      // 5. 父容器外框抑制、IoU NMS 去重，並剔除落入已確認大相片內部的微小景物碎片
+      const filteredCandidates = this._suppressContainerCandidates(candidates);
+      const nmsResults = this._applyNMS(filteredCandidates, 0.38);
+      const finalResults = nmsResults.filter((cand, idx) => !nmsResults.some(
+        (other, oIdx) => oIdx !== idx && other.quadAreaFull > cand.quadAreaFull * 3.0 && this._containmentRatio(other, cand) >= 0.85
+      ));
 
-      let regions = nmsResults.map((cand, idx) => ({
+      let regions = finalResults.map((cand, idx) => ({
         id: `region_${Date.now()}_${idx + 1}`,
         corners: cand.corners,
         rotation: 0,
@@ -719,14 +829,23 @@ class PhotoDetector {
     const preferGemini = hasGeminiKey && isGeminiEnabled && (options.forceOffline !== true);
 
     if (preferGemini) {
+      let timeoutTimer = null;
+      const geminiController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const geminiTimeoutMs = typeof options.geminiTimeoutMs === 'number' && options.geminiTimeoutMs > 0
+        ? options.geminiTimeoutMs
+        : 25000;
       try {
-        let timeoutTimer = null;
         const timeoutPromise = new Promise((_, reject) => {
-          timeoutTimer = setTimeout(() => reject(new Error('Gemini API 雲端連線逾時 (8秒無回應)')), 8000);
+          timeoutTimer = setTimeout(() => {
+            if (geminiController) geminiController.abort();
+            reject(new Error(`Gemini API 雲端連線逾時 (${Math.round(geminiTimeoutMs / 1000)}秒無回應)`));
+          }, geminiTimeoutMs);
         });
-        const callPromise = window.geminiDetector.detectPhotoRegions(sourceImage).finally(() => {
-          if (timeoutTimer) clearTimeout(timeoutTimer);
-        });
+        const callPromise = window.geminiDetector
+          .detectPhotoRegions(sourceImage, { signal: geminiController ? geminiController.signal : undefined })
+          .finally(() => {
+            if (timeoutTimer) clearTimeout(timeoutTimer);
+          });
         let geminiResult = await Promise.race([callPromise, timeoutPromise]);
         if (geminiResult && geminiResult.length > 0) {
           if (typeof window !== 'undefined' && window.layoutMemory && typeof window.layoutMemory.hasLayout === 'function' && window.layoutMemory.hasLayout()) {
@@ -738,6 +857,8 @@ class PhotoDetector {
           return geminiResult;
         }
       } catch (cloudErr) {
+        if (timeoutTimer) clearTimeout(timeoutTimer);
+        if (geminiController && !geminiController.signal.aborted) geminiController.abort();
         console.warn('[Detector] Gemini 雲端分析逾時或連線失敗，自動無縫降級為純本地離線 OpenCV 引擎:', cloudErr.message);
       }
     }

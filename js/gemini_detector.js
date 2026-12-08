@@ -3,27 +3,269 @@
  * 
  * 核心特性：
  * 1. 100% 本地金鑰儲存 (LocalStorage)，絕不經過任何第三方雲端伺服器
- * 2. 支援 Gemini 3.6 Flash 等 2026 最新大模型，支援自訂輸入與自動探測
- * 3. 智慧多照片分割：相簿頁、桌面多張擺放、極端反光、拍歪傾斜均能秒級精準捕捉
- * 4. 嚴格 JSON 結構化輸出 (Structured Outputs: responseMimeType = application/json)
- * 5. 全面接管自動偵測：摒棄傳統 OpenCV 雜訊誤判，專注大模型真實語意理解
+ * 2. 動態 ListModels 智慧選型 + 官方 -latest 別名備援：免發版自動跟隨最新可用視覺模型
+ * 3. 遇 404/410 模型下線自動作廢快取並即時切換，遇 429 限流自動降級備援模型
+ * 4. 嚴格 JSON 結構化輸出，並相容新一代 Thinking 模型的 thought parts 過濾
+ * 5. 全面接管選用雲端偵測，連線失敗或逾時時由外層無縫降級本地 OpenCV
  */
 
 (function () {
   const STORAGE_KEY = 'photoautocrop_gemini_api_key';
   const STORAGE_MODEL = 'photoautocrop_gemini_model';
   const STORAGE_ENABLED = 'photoautocrop_gemini_enabled';
+  const STORAGE_CACHE = 'photoautocrop_gemini_models_cache_v1';
 
-  // Google 官方主流標準視覺大模型：Gemini 2.0 Flash / 1.5 Flash
-  const DEFAULT_MODEL = 'gemini-2.0-flash';
+  const DEFAULT_TIER = 'auto-flash';
+  const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 小時快取
+
+  const AUTO_TIERS = ['auto-flash', 'auto-lite', 'auto-pro'];
+  const NON_VISION_PATTERNS = [
+    'tts',
+    'audio',
+    'embedding',
+    'imagen',
+    'veo',
+    'robotics',
+    'live',
+    'aqa',
+    'bisociate',
+    'deep-research',
+    'computer-use',
+    'image-generation'
+  ];
+
+  // 當 ListModels 暫時無法查詢時的無停機備援清單（滾動別名優先，不含已停機之 2.0 / 1.5 模型）
+  const FALLBACK_MODELS_BY_TIER = {
+    'auto-flash': ['gemini-flash-latest', 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-flash-lite-latest'],
+    'auto-lite': ['gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-flash-latest', 'gemini-3.6-flash'],
+    'auto-pro': ['gemini-pro-latest', 'gemini-flash-latest', 'gemini-3.6-flash', 'gemini-flash-lite-latest']
+  };
+
+  function safeStorageGet(key) {
+    try {
+      return typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function safeStorageSet(key, val) {
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem(key, val);
+    } catch (_) {}
+  }
+
+  function safeStorageRemove(key) {
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.removeItem(key);
+    } catch (_) {}
+  }
+
+  function getKeyFingerprint(key) {
+    const clean = (key || '').trim();
+    if (!clean) return '';
+    // 僅存簡易雜湊作為換 Key 偵測，絕不將明文金鑰寫入快取物件
+    let h = 2166136261;
+    for (let i = 0; i < clean.length; i++) {
+      h ^= clean.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return 'k_' + (h >>> 0).toString(16);
+  }
+
+  /**
+   * 將設定值（新檔位或舊版寫死模型名）正規化為三大語意檔位：auto-flash / auto-lite / auto-pro
+   */
+  function normalizeTier(value) {
+    const raw = (value || '').trim().toLowerCase();
+    if (!raw || raw === 'auto-flash') return 'auto-flash';
+    if (raw === 'auto-lite' || raw.includes('lite')) return 'auto-lite';
+    if (raw === 'auto-pro' || (raw.includes('pro') && !raw.includes('flash'))) return 'auto-pro';
+    return 'auto-flash';
+  }
+
+  function isDeprecatedLegacyId(value) {
+    const raw = (value || '').trim().toLowerCase();
+    return /^gemini-(1\.0|1\.5|2\.0|2\.5)-/.test(raw);
+  }
+
+  /**
+   * 判斷 ListModels 回傳之模型是否為適用於圖片邊界分析的 Gemini 多模態模型
+   */
+  function isVisionCapableGeminiModel(modelObj) {
+    if (!modelObj || typeof modelObj !== 'object') return false;
+    if (!Array.isArray(modelObj.supportedGenerationMethods) || !modelObj.supportedGenerationMethods.includes('generateContent')) {
+      return false;
+    }
+    const cleanName = String(modelObj.name || '').replace(/^models\//, '').toLowerCase();
+    if (!cleanName.startsWith('gemini-')) return false;
+    if (NON_VISION_PATTERNS.some(p => cleanName.includes(p))) return false;
+    // 排除專責圖片生成端點（如 gemini-*-image / gemini-*-image-preview）
+    if (/(^|-)image($|-)/.test(cleanName)) return false;
+    return true;
+  }
+
+  /**
+   * 解析 Gemini 模型名稱之版本號、檔位與穩定度，支援未來任意世代 (3.x / 4.x / 5.x...)
+   */
+  function parseModelVersion(modelName) {
+    const name = String(modelName || '').replace(/^models\//, '').toLowerCase();
+    const verMatch = name.match(/^gemini-(\d+)(?:\.(\d+))?(?:-|$)/);
+    const major = verMatch ? parseInt(verMatch[1], 10) : 0;
+    const minor = verMatch && verMatch[2] !== undefined ? parseInt(verMatch[2], 10) : 0;
+
+    const isLatestAlias = name.endsWith('-latest');
+    const isExp = /(?:^|-)exp(?:erimental)?(?:-|$)/.test(name);
+    const isPreview = name.includes('preview');
+    const isDatedSnapshot = /-\d{2}-\d{2}$|-\d{3}$/.test(name);
+
+    let stability = 3; // 正式穩定主線名稱 (如 gemini-3.6-flash)
+    if (isExp) stability = 0;
+    else if (isPreview) stability = 1;
+    else if (isDatedSnapshot) stability = 2;
+    else if (isLatestAlias) stability = 2.5;
+
+    let tier = 'other';
+    if (name.includes('lite')) tier = 'auto-lite';
+    else if (name.includes('flash')) tier = 'auto-flash';
+    else if (name.includes('pro')) tier = 'auto-pro';
+
+    return { name, major, minor, isLatestAlias, stability, tier };
+  }
+
+  function compareParsedModels(a, b) {
+    // 具明確版本號之模型先依大版號、小版號降冪，同代則穩定版優於 preview/exp
+    if (a.major !== b.major) return b.major - a.major;
+    if (a.minor !== b.minor) return b.minor - a.minor;
+    if (a.stability !== b.stability) return b.stability - a.stability;
+    return a.name.localeCompare(b.name);
+  }
+
+  /**
+   * 依據目標檔位對線上可用模型做智慧排序（最新穩定版優先，-latest 別名次之，最後附跨檔位容錯備援）
+   */
+  function rankModelsForTier(availableModels, tier) {
+    const targetTier = normalizeTier(tier);
+    const parsed = (availableModels || []).map(parseModelVersion);
+
+    const byTier = {
+      'auto-flash': [],
+      'auto-lite': [],
+      'auto-pro': [],
+      other: []
+    };
+    const aliases = {
+      'auto-flash': [],
+      'auto-lite': [],
+      'auto-pro': []
+    };
+
+    for (const item of parsed) {
+      if (item.isLatestAlias && aliases[item.tier]) {
+        aliases[item.tier].push(item.name);
+      } else if (byTier[item.tier]) {
+        byTier[item.tier].push(item);
+      } else {
+        byTier.other.push(item);
+      }
+    }
+
+    Object.keys(byTier).forEach(k => byTier[k].sort(compareParsedModels));
+
+    const tierOrder =
+      targetTier === 'auto-lite'
+        ? ['auto-lite', 'auto-flash', 'auto-pro']
+        : targetTier === 'auto-pro'
+          ? ['auto-pro', 'auto-flash', 'auto-lite']
+          : ['auto-flash', 'auto-lite', 'auto-pro'];
+
+    const ranked = [];
+    for (const t of tierOrder) {
+      // 同檔位：先排最新正式穩定版 (stability >= 2)，再排官方 -latest 別名，再排 preview/exp
+      const stable = byTier[t].filter(m => m.stability >= 2).map(m => m.name);
+      const previewOrExp = byTier[t].filter(m => m.stability < 2).map(m => m.name);
+      ranked.push(...stable, ...aliases[t], ...previewOrExp);
+    }
+    // 未來若出現無 flash/lite/pro 字樣的通用世代 (如 gemini-4-carbon)，納入最後備援
+    ranked.push(...byTier.other.map(m => m.name));
+
+    return [...new Set(ranked)];
+  }
+
+  /**
+   * 擷取 Gemini generateContent 回應文字（相容新一代 Thinking 模型，自動略過 part.thought）
+   */
+  function extractResponseText(result) {
+    const parts = result?.candidates?.[0]?.content?.parts;
+    if (!Array.isArray(parts) || parts.length === 0) return '';
+
+    const answerParts = parts.filter(
+      p => p && typeof p.text === 'string' && p.text.trim().length > 0 && p.thought !== true
+    );
+    if (answerParts.length > 0) {
+      return answerParts.map(p => p.text).join('\n').trim();
+    }
+
+    const fallbackParts = parts.filter(p => p && typeof p.text === 'string' && p.text.trim().length > 0);
+    return fallbackParts.length > 0 ? fallbackParts[fallbackParts.length - 1].text.trim() : '';
+  }
 
   class GeminiDetector {
     constructor() {
-      this.apiKey = localStorage.getItem(STORAGE_KEY) || '';
-      this.model = localStorage.getItem(STORAGE_MODEL) || DEFAULT_MODEL;
-      this.enabled = localStorage.getItem(STORAGE_ENABLED) !== 'false';
+      this.apiKey = safeStorageGet(STORAGE_KEY) || '';
+      const storedModel = safeStorageGet(STORAGE_MODEL) || DEFAULT_TIER;
+      // 舊用戶若存有已淘汰的 1.5/2.0/2.5 寫死名稱，無痛自動升級為對應智慧檔位
+      this.model = isDeprecatedLegacyId(storedModel) ? normalizeTier(storedModel) : storedModel;
+      this.enabled = safeStorageGet(STORAGE_ENABLED) !== 'false';
       this.availableModels = [];
       this.preferredApiVersion = 'v1beta';
+      this.resolvedByTier = {};
+      this.cacheFetchedAt = 0;
+      this._loadModelsCache();
+    }
+
+    _loadModelsCache() {
+      const raw = safeStorageGet(STORAGE_CACHE);
+      if (!raw) return;
+      try {
+        const parsed = JSON.parse(raw);
+        const now = Date.now();
+        if (
+          parsed &&
+          parsed.keyFp === getKeyFingerprint(this.apiKey) &&
+          typeof parsed.fetchedAt === 'number' &&
+          now - parsed.fetchedAt < CACHE_TTL_MS &&
+          Array.isArray(parsed.models)
+        ) {
+          this.availableModels = parsed.models;
+          this.preferredApiVersion = parsed.apiVersion || 'v1beta';
+          this.resolvedByTier = parsed.resolvedByTier && typeof parsed.resolvedByTier === 'object' ? parsed.resolvedByTier : {};
+          this.cacheFetchedAt = parsed.fetchedAt;
+        }
+      } catch (_) {}
+    }
+
+    _saveModelsCache() {
+      if (!this.apiKey) return;
+      try {
+        safeStorageSet(
+          STORAGE_CACHE,
+          JSON.stringify({
+            keyFp: getKeyFingerprint(this.apiKey),
+            fetchedAt: this.cacheFetchedAt || Date.now(),
+            apiVersion: this.preferredApiVersion || 'v1beta',
+            models: this.availableModels || [],
+            resolvedByTier: this.resolvedByTier || {}
+          })
+        );
+      } catch (_) {}
+    }
+
+    clearModelsCache() {
+      this.availableModels = [];
+      this.resolvedByTier = {};
+      this.cacheFetchedAt = 0;
+      safeStorageRemove(STORAGE_CACHE);
     }
 
     getApiKey() {
@@ -31,57 +273,82 @@
     }
 
     setApiKey(key) {
-      this.apiKey = (key || '').trim();
-      this.availableModels = []; // 重置快取清單
+      const nextKey = (key || '').trim();
+      if (nextKey !== this.apiKey) {
+        this.apiKey = nextKey;
+        this.clearModelsCache();
+      }
       if (this.apiKey) {
-        localStorage.setItem(STORAGE_KEY, this.apiKey);
+        safeStorageSet(STORAGE_KEY, this.apiKey);
       } else {
-        localStorage.removeItem(STORAGE_KEY);
+        safeStorageRemove(STORAGE_KEY);
       }
     }
 
     getModel() {
-      return this.model || DEFAULT_MODEL;
+      return this.model || DEFAULT_TIER;
+    }
+
+    getTier(reqModel) {
+      return normalizeTier(reqModel || this.getModel());
+    }
+
+    getResolvedModel(reqTier) {
+      const tier = this.getTier(reqTier);
+      return this.resolvedByTier[tier] || '';
     }
 
     setModel(modelName) {
-      this.model = (modelName || DEFAULT_MODEL).trim();
-      localStorage.setItem(STORAGE_MODEL, this.model);
+      const raw = (modelName || DEFAULT_TIER).trim();
+      this.model = isDeprecatedLegacyId(raw) ? normalizeTier(raw) : raw;
+      safeStorageSet(STORAGE_MODEL, this.model);
+    }
+
+    _rememberResolvedModel(tier, modelId) {
+      if (!tier || !modelId) return;
+      this.resolvedByTier[tier] = modelId;
+      if (!this.cacheFetchedAt) this.cacheFetchedAt = Date.now();
+      this._saveModelsCache();
+    }
+
+    _forgetResolvedModel(tier, modelId) {
+      if (tier && this.resolvedByTier[tier] === modelId) {
+        delete this.resolvedByTier[tier];
+        this._saveModelsCache();
+      }
     }
 
     /**
-     * 智慧解析 Google API 真實線上端點 (以使用者選取優先，杜絕語音/純音訊等非多模態模型)
+     * 智慧解析 Google API 候選模型佇列：
+     * 1. 若為明確指定之非自動新模型，優先嘗試
+     * 2. 若該檔位已有上次驗證通過之最新模型且仍在可用清單中，擺第一直達零重試
+     * 3. 依 ListModels 線上真實清單做版本降冪排序（穩定版 > -latest > preview > 跨檔位容錯）
+     * 4. 離線/查表失敗時，以官方 -latest 別名清單墊底
      */
     getEffectiveApiCandidates(reqModel) {
-      const chosen = (reqModel || this.getModel()).trim();
-      let candidates = [];
+      const raw = (reqModel || this.getModel()).trim();
+      const tier = normalizeTier(raw);
+      const candidates = [];
 
-      // 使用者明確選取的模型永遠最高優先嘗試
-      if (chosen) {
-        candidates.push(chosen);
-        if (chosen.includes('lite')) {
-          candidates.push('gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.0-flash-lite-preview');
-        } else if (chosen.includes('pro')) {
-          candidates.push('gemini-3.1-pro-preview', 'gemini-pro-latest', 'gemini-2.5-pro', 'gemini-1.5-pro');
-        } else {
-          candidates.push('gemini-3.6-flash', 'gemini-flash-latest', 'gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-2.0-flash');
-        }
+      // 若傳入明確具體的新型號（非 auto-* 且非已淘汰舊型號），列為首選
+      if (raw && !AUTO_TIERS.includes(raw.toLowerCase()) && !isDeprecatedLegacyId(raw)) {
+        candidates.push(raw);
       }
 
-      // 若線上已成功獲取真實支援清單，依序排入真實開通的清單
+      // 該檔位快取的上次命中可用模型優先直連
+      const cachedHit = this.resolvedByTier[tier];
+      if (cachedHit && (this.availableModels.length === 0 || this.availableModels.includes(cachedHit))) {
+        candidates.push(cachedHit);
+      }
+
+      // 依線上 ListModels 智慧排序
       if (Array.isArray(this.availableModels) && this.availableModels.length > 0) {
-        const flashModels = this.availableModels.filter(m => m.includes('flash'));
-        candidates.push(...flashModels);
-        candidates.push(...this.availableModels);
-      } else {
-        candidates.push(
-          'gemini-3.6-flash',
-          'gemini-flash-lite-latest',
-          'gemini-flash-latest',
-          'gemini-2.5-flash',
-          'gemini-2.0-flash'
-        );
+        candidates.push(...rankModelsForTier(this.availableModels, tier));
       }
+
+      // 最後加上無停機別名備援，確保 ListModels 偶發失敗時仍可運作
+      const fallbacks = FALLBACK_MODELS_BY_TIER[tier] || FALLBACK_MODELS_BY_TIER[DEFAULT_TIER];
+      candidates.push(...fallbacks);
 
       return [...new Set(candidates.filter(Boolean))];
     }
@@ -92,17 +359,21 @@
 
     setEnabled(bool) {
       this.enabled = !!bool;
-      localStorage.setItem(STORAGE_ENABLED, this.enabled ? 'true' : 'false');
+      safeStorageSet(STORAGE_ENABLED, this.enabled ? 'true' : 'false');
     }
 
     /**
      * 呼叫 Google 官方 ListModels API，查詢此 Key 真正開放的【視覺多模態】模型清單
-     * 嚴格排除 TTS 語音生成、純音訊、向量嵌入等非視覺模型
+     * 內建 24 小時快取；遇模型 404/410 時可透過 forceRefresh 即時重抓
      */
-    async fetchAvailableModels(apiKey) {
+    async fetchAvailableModels(apiKey, options = {}) {
       const key = (apiKey || this.getApiKey()).trim();
       if (!key) return [];
-      if (this.availableModels && this.availableModels.length > 0) {
+      const forceRefresh = options.forceRefresh === true;
+      const keyMatches = !this.apiKey || key === this.getApiKey();
+      const cacheFresh = this.cacheFetchedAt > 0 && (Date.now() - this.cacheFetchedAt) < CACHE_TTL_MS;
+
+      if (!forceRefresh && keyMatches && cacheFresh && Array.isArray(this.availableModels) && this.availableModels.length > 0) {
         return this.availableModels;
       }
 
@@ -111,32 +382,28 @@
         try {
           const endpoint = `https://generativelanguage.googleapis.com/${ver}/models?key=${encodeURIComponent(key)}`;
           const res = await fetch(endpoint, {
-            headers: { 'x-goog-api-key': key }
+            headers: { 'x-goog-api-key': key },
+            signal: options.signal
           });
           if (!res.ok) continue;
           const data = await res.json();
           if (data && Array.isArray(data.models)) {
             const models = data.models
-              .filter(m => {
-                if (!Array.isArray(m.supportedGenerationMethods) || !m.supportedGenerationMethods.includes('generateContent')) {
-                  return false;
-                }
-                const name = (m.name || '').toLowerCase();
-                // 嚴格排除 TTS 語音、純音訊、向量與專用模型，確保純視覺/文本多模態模型
-                if (name.includes('tts') || name.includes('audio') || name.includes('embedding') || name.includes('imagen') || name.includes('robotics')) {
-                  return false;
-                }
-                return name.includes('gemini');
-              })
+              .filter(isVisionCapableGeminiModel)
               .map(m => m.name.replace(/^models\//, ''));
 
             if (models.length > 0) {
-              this.availableModels = models;
+              this.availableModels = [...new Set(models)];
               this.preferredApiVersion = ver;
-              return models;
+              this.cacheFetchedAt = Date.now();
+              if (keyMatches) {
+                this._saveModelsCache();
+              }
+              return this.availableModels;
             }
           }
         } catch (err) {
+          if (err && err.name === 'AbortError') throw err;
           console.warn(`查詢 [${ver}] 可用模型清單失敗:`, err);
         }
       }
@@ -144,7 +411,7 @@
     }
 
     /**
-     * 測試 Gemini API Key 連線有效性 (雙向容錯探測與即時模型回填)
+     * 測試 Gemini API Key 連線有效性 (強制刷新最新可用模型並鎖定最佳版本)
      */
     async testConnection(apiKey, requestedModel) {
       const key = (apiKey || this.getApiKey()).trim();
@@ -153,9 +420,10 @@
       }
 
       const reqModel = (requestedModel || this.getModel()).trim();
+      const tier = normalizeTier(reqModel);
 
-      // 先行查詢此 Key 真實支援的所有可用模型清單 (已自動排除非視覺模型)
-      const onlineModels = await this.fetchAvailableModels(key);
+      // 測試連線時主動刷新線上可用模型清單，確保能即時發現最新世代
+      const onlineModels = await this.fetchAvailableModels(key, { forceRefresh: true });
       const candidates = this.getEffectiveApiCandidates(reqModel);
 
       let lastError = null;
@@ -182,12 +450,14 @@
             const elapsed = Math.round(performance.now() - startTime);
 
             if (response.ok) {
-              this.setModel(modelToTry);
               this.preferredApiVersion = ver;
+              // 保留使用者的檔位選擇，將實際命中的最新模型寫入該檔位快取
+              this._rememberResolvedModel(tier, modelToTry);
               return {
                 success: true,
                 latencyMs: elapsed,
                 model: modelToTry,
+                tier: tier,
                 apiVersion: ver,
                 availableModels: onlineModels
               };
@@ -199,18 +469,20 @@
               errDetail = errData.error?.message || errDetail;
             } catch (_) {}
 
-            // 僅在明確為金鑰無效/過期時拋出阻斷異常；若是模型特定參數/模態報錯則繼續嘗試下一個候選模型
             const isKeyInvalid = response.status === 403 || errDetail.includes('API_KEY_INVALID') || errDetail.includes('key not valid');
             if (isKeyInvalid) {
               throw new Error(`API 金鑰無效或權限不足 (${errDetail})`);
             }
 
             lastError = new Error(`[${modelToTry} / ${ver}] HTTP ${response.status}: ${errDetail}`);
+            // 非 404 錯誤（如 429 配額限制）不重複打另一個 API 版本，直接試下一個模型
+            if (response.status !== 404) break;
           } catch (fetchErr) {
             if (fetchErr.message && fetchErr.message.includes('API 金鑰無效')) {
               throw fetchErr;
             }
             lastError = fetchErr;
+            break;
           }
         }
       }
@@ -265,12 +537,19 @@
     }
 
     /**
-     * 呼叫 Gemini Vision 大模型進行多相片邊界精準分割與自動擺正 (Google 官方 Flash 極速架構)
+     * 呼叫 Gemini Vision 大模型進行多相片邊界精準分割與自動擺正 (動態最新模型 + 遇錯自癒)
+     * @param {HTMLImageElement|HTMLCanvasElement} imgElement
+     * @param {object} [options] - { signal?: AbortSignal, timeoutMs?: number }
      */
-    async detectPhotoRegions(imgElement) {
+    async detectPhotoRegions(imgElement, options = {}) {
       const apiKey = this.getApiKey();
       if (!apiKey) {
         throw new Error('未配置 Gemini API Key');
+      }
+
+      const externalSignal = options.signal || null;
+      if (externalSignal && externalSignal.aborted) {
+        throw new Error('Gemini 雲端分析已取消');
       }
 
       const { base64, mimeType, naturalWidth, naturalHeight } = this.prepareImageBase64(imgElement);
@@ -363,29 +642,57 @@ SPECIFICATION:
         }
       };
 
-      // 若尚未探測線上真實支援模型清單，先行查詢以保證 100% 命中開通端點
-      if (!this.availableModels || this.availableModels.length === 0) {
+      const tier = this.getTier();
+      const cacheExpired = !this.cacheFetchedAt || (Date.now() - this.cacheFetchedAt) >= CACHE_TTL_MS;
+
+      // 若無快取或已逾 24 小時，先行查詢線上最新視覺模型清單
+      if (!this.availableModels || this.availableModels.length === 0 || cacheExpired) {
         try {
-          await this.fetchAvailableModels(apiKey);
-        } catch (_) {}
+          await this.fetchAvailableModels(apiKey, { signal: externalSignal });
+        } catch (err) {
+          if (err && err.name === 'AbortError') {
+            throw new Error('Gemini 雲端分析逾時或已取消');
+          }
+        }
       }
 
-      // 優先使用 Google 官方線上真實支援的極速端點 (消除 404 重試)
-      const uniqueModels = this.getEffectiveApiCandidates();
+      const triedModels = new Set();
+      let queue = this.getEffectiveApiCandidates();
+      let refreshedOn404 = false;
 
       let result = null;
       let lastErr = null;
       const versions = this.preferredApiVersion ? [this.preferredApiVersion, 'v1beta', 'v1'] : ['v1beta', 'v1'];
       const uniqueVersions = [...new Set(versions)];
+      const perAttemptTimeoutMs = options.timeoutMs || 35000;
 
       outerLoop:
-      for (const m of uniqueModels) {
-        for (const ver of uniqueVersions) {
+      while (queue.length > 0) {
+        if (externalSignal && externalSignal.aborted) {
+          throw new Error('Gemini 雲端分析逾時或已取消');
+        }
+
+        const m = queue.shift();
+        if (!m || triedModels.has(m)) continue;
+        triedModels.add(m);
+
+        // 若模型是從 preferredApiVersion 的 ListModels 取得，優先只打該版本，僅於 404 時跨版本重試
+        const versionsToTry = this.availableModels.includes(m)
+          ? [this.preferredApiVersion || 'v1beta', ...uniqueVersions.filter(v => v !== (this.preferredApiVersion || 'v1beta'))]
+          : uniqueVersions;
+
+        for (const ver of versionsToTry) {
           const endpoint = `https://generativelanguage.googleapis.com/${ver}/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-          
-          // 35 秒超時控制器，確保高解析圖片與大模型視覺深度運算有充裕時間完成
+
           const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-          const timeoutId = controller ? setTimeout(() => controller.abort(), 35000) : null;
+          const onExternalAbort = () => {
+            if (controller) controller.abort();
+          };
+          if (externalSignal && controller) {
+            if (externalSignal.aborted) controller.abort();
+            else externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+          }
+          const timeoutId = controller ? setTimeout(() => controller.abort(), perAttemptTimeoutMs) : null;
 
           try {
             const res = await fetch(endpoint, {
@@ -399,14 +706,13 @@ SPECIFICATION:
             });
 
             if (timeoutId) clearTimeout(timeoutId);
+            if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort);
 
             if (res.ok) {
               result = await res.json();
               this.preferredApiVersion = ver;
-              // 一旦命中可用模型，立刻快取記錄，下次調用直達零重試！
-              if (m !== this.model) {
-                this.setModel(m);
-              }
+              // 記憶該檔位最新可用模型，下次直達零重試（不覆寫使用者檔位偏好）
+              this._rememberResolvedModel(tier, m);
               break outerLoop;
             }
 
@@ -420,16 +726,44 @@ SPECIFICATION:
             if (isKeyInvalid) {
               throw new Error(`API 權限異常或金鑰無效 (${errMessage})`);
             }
+
             lastErr = new Error(`[${m} / ${ver}] HTTP ${res.status}: ${errMessage}`);
+
+            // 模型退役/下線 (404/410)：立即作廢舊快取並即時重抓最新可用清單自癒
+            if (res.status === 404 || res.status === 410) {
+              this._forgetResolvedModel(tier, m);
+              if (!refreshedOn404) {
+                refreshedOn404 = true;
+                try {
+                  await this.fetchAvailableModels(apiKey, { forceRefresh: true, signal: externalSignal });
+                  const refreshedQueue = this.getEffectiveApiCandidates().filter(c => !triedModels.has(c));
+                  queue = [...new Set([...refreshedQueue, ...queue])];
+                } catch (_) {}
+              }
+              // 若已刷新最新線上清單且確認此模型已下線，直接跳下一個最新模型不浪費重複請求
+              if (this.availableModels.length > 0 && !this.availableModels.includes(m)) {
+                break;
+              }
+              continue; // 否則嘗試切換另一個 API 版本
+            }
+
+            // 429 配額限制 / 503 服務忙碌等非版本問題，直接跳下一個候選模型，避免重複打 v1/v1beta
+            break;
           } catch (callErr) {
             if (timeoutId) clearTimeout(timeoutId);
+            if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort);
+
             if (callErr.name === 'AbortError') {
-              lastErr = new Error(`模型 [${m}] 雲端分析逾時 (超過 35 秒)，請確認網路連線`);
+              if (externalSignal && externalSignal.aborted) {
+                throw new Error('Gemini 雲端分析逾時或已取消');
+              }
+              lastErr = new Error(`模型 [${m}] 雲端分析逾時，請確認網路連線`);
             } else if (callErr.message && callErr.message.includes('API 權限異常')) {
               throw callErr;
             } else {
               lastErr = callErr;
             }
+            break;
           }
         }
       }
@@ -438,7 +772,7 @@ SPECIFICATION:
         throw lastErr || new Error('Gemini API 請求未成功，請確認網路連線與 API 金鑰');
       }
 
-      const candidateText = result.candidates?.[0]?.content?.parts?.[0]?.text;
+      const candidateText = extractResponseText(result);
       if (!candidateText) {
         throw new Error('Gemini API 未回傳有效的分析結果');
       }
@@ -533,7 +867,7 @@ SPECIFICATION:
         if (!points || points.length !== 4) return;
 
         let ordered = points;
-        if (window.photoDetector && typeof window.photoDetector.orderPoints === 'function') {
+        if (typeof window !== 'undefined' && window.photoDetector && typeof window.photoDetector.orderPoints === 'function') {
           ordered = window.photoDetector.orderPoints(points);
         }
 
@@ -573,5 +907,18 @@ SPECIFICATION:
     }
   }
 
-  window.geminiDetector = new GeminiDetector();
+  if (typeof window !== 'undefined') {
+    window.geminiDetector = new GeminiDetector();
+  }
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+      GeminiDetector,
+      normalizeTier,
+      isDeprecatedLegacyId,
+      isVisionCapableGeminiModel,
+      parseModelVersion,
+      rankModelsForTier,
+      extractResponseText
+    };
+  }
 })();

@@ -246,6 +246,48 @@ async function runExportSuiteTests() {
     }
   });
 
+  await test('Group 1', '1.6 父容器外框抑制：剔除包含多張子相片的相簿母框與低實心度黏連誤併框', async () => {
+    // 1. 模擬桌面底圖 (40,40,40) 上放置相簿紙頁 (230,230,230)，內含 3 張暗色調相片 (60,60,60)
+    const albumMat = new cv.Mat(1000, 1000, cv.CV_8UC3, new cv.Scalar(40, 40, 40));
+    cv.rectangle(albumMat, new cv.Point(50, 50), new cv.Point(950, 950), new cv.Scalar(230, 230, 230), -1);
+    cv.rectangle(albumMat, new cv.Point(120, 120), new cv.Point(450, 480), new cv.Scalar(60, 60, 60), -1);
+    cv.rectangle(albumMat, new cv.Point(520, 120), new cv.Point(880, 480), new cv.Scalar(60, 60, 60), -1);
+    cv.rectangle(albumMat, new cv.Point(300, 540), new cv.Point(700, 880), new cv.Scalar(60, 60, 60), -1);
+
+    try {
+      const regions = await photoDetector.detectPhotoRegionsOffline(albumMat);
+      assert.strictEqual(regions.length, 3, `應精準回傳 3 張獨立子相片且剔除相簿母框 (實際: ${regions.length})`);
+      for (const r of regions) {
+        const w = photoDetector.distance(r.corners[0], r.corners[1]);
+        const h = photoDetector.distance(r.corners[0], r.corners[3]);
+        assert.ok((w * h) / (1000 * 1000) < 0.35, '不應保留覆蓋整頁相簿的父容器大框');
+      }
+    } finally {
+      albumMat.delete();
+    }
+
+    // 2. 驗證低實心度黏連誤併包圍框抑制
+    const makeCand = (x1, y1, x2, y2, fillRatio, score) => {
+      const corners = [{ x: x1, y: y1 }, { x: x2, y: y1 }, { x: x2, y: y2 }, { x: x1, y: y2 }];
+      const geom = photoDetector._measureQuad(corners);
+      return {
+        corners,
+        score,
+        area: geom.quadArea * fillRatio,
+        quadAreaFull: geom.quadArea,
+        quadAreaRatio: geom.quadArea / 1000000,
+        fillRatio,
+        bbox: geom.bbox,
+        bboxArea: geom.bboxArea
+      };
+    };
+    const sparseMerged = makeCand(300, 0, 900, 600, 0.54, 0.75);
+    const innerPolaroid = makeCand(500, 180, 800, 480, 0.72, 0.65);
+    const kept = photoDetector._suppressContainerCandidates([sparseMerged, innerPolaroid]);
+    assert.strictEqual(kept.length, 1, '低實心度且包含更緊湊子框的黏連誤併框應被剔除');
+    assert.strictEqual(kept[0].fillRatio, 0.72, '應保留內部實心度較高的真實相片框');
+  });
+
   // ═══════════════════════════════════════════════════════════════
   // [Group 2] 即時拉平預覽 (Perspective Dewarp Preview & Lanczos-4)
   // ═══════════════════════════════════════════════════════════════
@@ -344,6 +386,34 @@ async function runExportSuiteTests() {
     assert.ok(indexHtml.includes('async function updatePreview(region)'), 'index.html 應提供 updatePreview 核心預覽函式');
     assert.ok(indexHtml.includes('createProxyCanvas(pImg, maxPrevDim)'), '預覽應使用代理降採樣以保持毫秒級流暢');
     assert.ok(indexHtml.includes('metaEl.textContent = `${realW} × ${realH} px`'), '預覽區應即時顯示真實原圖輸出尺寸');
+  });
+
+  await test('Group 2', '2.6 syncRegionNames 必須於 annotator.loadImage 深拷貝之前呼叫，確保檢驗器標題具備完整 outputName', () => {
+    const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+    assert.ok(
+      indexHtml.includes('syncRegionNames(p);\n      if (img) annotator.loadImage(img, p.regions);') ||
+      indexHtml.includes('syncRegionNames(p);\r\n      if (img) annotator.loadImage(img, p.regions);'),
+      'selectPhoto 應先呼叫 syncRegionNames(p) 再呼叫 annotator.loadImage'
+    );
+    assert.ok(
+      indexHtml.includes('syncRegionNames(curPhoto);\n          annotator.loadImage(img, curPhoto.regions);') ||
+      indexHtml.includes('syncRegionNames(curPhoto);\r\n          annotator.loadImage(img, curPhoto.regions);'),
+      'autoDetectCurrentPhoto 應先呼叫 syncRegionNames(curPhoto) 再呼叫 annotator.loadImage'
+    );
+    assert.ok(
+      indexHtml.includes('syncRegionNames(p);\n              annotator.loadImage(img, p.regions);') ||
+      indexHtml.includes('syncRegionNames(p);\r\n              annotator.loadImage(img, p.regions);'),
+      'startBatchDetection 應先呼叫 syncRegionNames(p) 再呼叫 annotator.loadImage'
+    );
+    assert.ok(
+      indexHtml.includes("tExp('export_total_count_unit'"),
+      'openExportReviewModal 應使用已定義之 i18n 鍵名 export_total_count_unit'
+    );
+    assert.strictEqual(
+      indexHtml.includes('export_total_count_badge'),
+      false,
+      'index.html 不應殘留未定義鍵名 export_total_count_badge'
+    );
   });
 
   // ═══════════════════════════════════════════════════════════════

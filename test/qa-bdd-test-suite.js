@@ -439,7 +439,7 @@ async function runAllTests() {
 
     // 3. 驗證雙引擎路由：預設純本地離線 (opencv-offline)，選用 Gemini 增強並具備降級容錯
     assert.ok(detectorContent.includes("offlineResult._engine = 'opencv-offline'"), '本地離線辨識成果應標記 _engine 為 opencv-offline');
-    assert.ok(detectorContent.includes('window.geminiDetector.detectPhotoRegions'), '應支援進階選用 Google Gemini 視覺模型');
+    assert.match(detectorContent, /window\.geminiDetector\s*\.\s*detectPhotoRegions/, '應支援進階選用 Google Gemini 視覺模型');
     assert.ok(detectorContent.includes('自動無縫降級為純本地離線 OpenCV 引擎'), '雲端失敗或逾時時必須自動降級為本地離線引擎');
 
     // 4. 模組導出同構驗證
@@ -581,9 +581,11 @@ async function runAllTests() {
     assert.ok(geminiSelectMatch, '應存在 geminiModelSelect');
     assert.strictEqual(geminiSelectMatch[0].includes('value="custom"'), false, 'geminiModelSelect 下拉選單不可包含 custom 選項');
 
-    // 2. 全面支援 Google 官方主力 2.5/2.0/1.5 Flash 與 Pro 標準模型
-    assert.ok(indexContent.includes('value="gemini-2.5-flash"'), '應提供 gemini-2.5-flash 預設推薦選項');
-    assert.ok(indexContent.includes('value="gemini-2.5-pro"'), '應提供 gemini-2.5-pro 高精準度選項');
+    // 2. 採用自動最新語意檔位（免發版自動適配 Google 最新視覺模型，不再寫死已退役之 2.0/2.5 版本）
+    assert.ok(indexContent.includes('value="auto-flash"'), '應提供 auto-flash 自動最新預設推薦選項');
+    assert.ok(indexContent.includes('value="auto-lite"'), '應提供 auto-lite 自動最新極速選項');
+    assert.ok(indexContent.includes('value="auto-pro"'), '應提供 auto-pro 自動最新高精準度選項');
+    assert.strictEqual(geminiSelectMatch[0].includes('value="gemini-2.0-flash-lite"'), false, '下拉選單不可再寫死已退役之 gemini-2.0-flash-lite');
   });
 
   await test('專業手冊與軟體資訊', '場景: 官方使用說明手冊與關於軟體彈窗規格 (拒絕簡陋 Toast 提示，提供原生級專業介面)', () => {

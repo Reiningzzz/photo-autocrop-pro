@@ -723,16 +723,16 @@
             <label style="font-size: 0.82rem; font-weight: 600; color: var(--text-secondary);" data-i18n="ai_model_label">Vision AI Model (Curated Flagships)</label>
           </div>
           <select id="geminiModelSelect" style="width: 100%; box-sizing: border-box; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); font-size: 0.88rem; background: var(--bg-card); color: var(--text-primary); outline: none; cursor: pointer;">
-            <option value="gemini-2.5-flash" selected data-i18n="model_opt_flash">Gemini 2.5 Flash (Recommended · 90.2% mIoU Accuracy)</option>
-            <option value="gemini-2.0-flash-lite" data-i18n="model_opt_lite">Gemini 2.5 Flash-Lite (Ultra Fast · ~2.4s Latency)</option>
-            <option value="gemini-2.5-pro" data-i18n="model_opt_pro">Gemini 2.5 Pro (Deep Reasoning · Paid Quota Required)</option>
+            <option value="auto-flash" selected data-i18n="model_opt_flash">Gemini Flash — Auto Latest (Recommended · 90.2% mIoU Accuracy)</option>
+            <option value="auto-lite" data-i18n="model_opt_lite">Gemini Flash-Lite — Auto Latest (Ultra Fast · ~2.4s Latency)</option>
+            <option value="auto-pro" data-i18n="model_opt_pro">Gemini Pro — Auto Latest (Deep Reasoning · Paid Quota Required)</option>
           </select>
         </div>
 
         <!-- 三大重點模型特性與實測數據對照卡片 -->
         <div id="modelFeatureCard" style="background: var(--bg-subtle, rgba(255,255,255,0.04)); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px 14px; margin-bottom: 16px; font-size: 0.78rem; line-height: 1.55;">
           <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:4px;">
-            <span style="font-weight:700; color:#10b981;">Gemini 2.5 Flash</span>
+            <span style="font-weight:700; color:#10b981;">Gemini Flash (Auto Latest)</span>
             <span style="font-size:0.72rem; padding:2px 6px; border-radius:4px; background:rgba(16,185,129,0.15); color:#34d399; font-weight:600;">90.2% mIoU Accuracy</span>
           </div>
           <div style="color:var(--text-secondary);">
@@ -2284,8 +2284,8 @@
       } catch (err) {
         console.warn('載入相片影像失敗:', err);
       }
-      if (img) annotator.loadImage(img, p.regions);
       syncRegionNames(p);
+      if (img) annotator.loadImage(img, p.regions);
       renderPhotosStrip();
       lastClickedRegionIdx = null;
       renderRegionList();
@@ -2478,8 +2478,8 @@
         if (regs && regs.length > 0) {
           curPhoto.regions = regs;
           markUnexportedChanges(true);
-          annotator.loadImage(img, curPhoto.regions);
           syncRegionNames(curPhoto);
+          annotator.loadImage(img, curPhoto.regions);
           renderPhotosStrip();
           renderRegionList();
           updatePreview(annotator.getActiveRegion());
@@ -2670,8 +2670,8 @@
               }
               markUnexportedChanges(true);
 
-              annotator.loadImage(img, p.regions);
               syncRegionNames(p);
+              annotator.loadImage(img, p.regions);
               renderPhotosStrip();
               renderRegionList();
               updatePreview(annotator.getActiveRegion());
@@ -4051,7 +4051,7 @@
 
     function openExportReviewModal() {
       const tExp = (k, params, def) => (window.I18n ? window.I18n.t(k, params) : def);
-      exportTotalBadge.textContent = tExp('export_total_count_badge', { count: currentReviewItems.length }, `${currentReviewItems.length} photos total`);
+      exportTotalBadge.textContent = tExp('export_total_count_unit', { count: currentReviewItems.length }, `${currentReviewItems.length} photos total`);
       exportReviewModal.style.display = 'flex';
       exportReviewModal.classList.add('visible');
 
@@ -4952,19 +4952,33 @@
       if (!aiSettingsModal || !window.geminiDetector) return;
       geminiApiKeyInput.value = window.geminiDetector.getApiKey();
       
-      const currentModel = (window.geminiDetector.getModel() || 'gemini-2.5-flash').toLowerCase();
-      if (currentModel.includes('lite')) {
-        geminiModelSelect.value = 'gemini-2.0-flash-lite';
-      } else if (currentModel.includes('pro')) {
-        geminiModelSelect.value = 'gemini-2.5-pro';
+      const currentTier = typeof window.geminiDetector.getTier === 'function'
+        ? window.geminiDetector.getTier()
+        : 'auto-flash';
+      if (currentTier === 'auto-lite') {
+        geminiModelSelect.value = 'auto-lite';
+      } else if (currentTier === 'auto-pro') {
+        geminiModelSelect.value = 'auto-pro';
       } else {
-        geminiModelSelect.value = 'gemini-2.5-flash';
+        geminiModelSelect.value = 'auto-flash';
       }
 
       updateModelFeatureCard();
       geminiEnableToggle.checked = window.geminiDetector.enabled;
-      geminiTestStatus.style.display = 'none';
-      geminiTestStatus.textContent = '';
+      const resolvedModel = typeof window.geminiDetector.getResolvedModel === 'function'
+        ? window.geminiDetector.getResolvedModel(currentTier)
+        : '';
+      if (resolvedModel && window.geminiDetector.getApiKey()) {
+        geminiTestStatus.style.display = 'block';
+        geminiTestStatus.style.color = 'var(--text-muted)';
+        geminiTestStatus.textContent = 'Auto-resolved model: ';
+        const codeEl = document.createElement('code');
+        codeEl.textContent = resolvedModel;
+        geminiTestStatus.appendChild(codeEl);
+      } else {
+        geminiTestStatus.style.display = 'none';
+        geminiTestStatus.textContent = '';
+      }
       aiSettingsModal.style.display = 'flex';
       aiSettingsModal.classList.add('visible');
     }
@@ -5000,7 +5014,7 @@
     }
 
     function getEffectiveModel() {
-      return (geminiModelSelect && geminiModelSelect.value) || 'gemini-2.5-flash';
+      return (geminiModelSelect && geminiModelSelect.value) || 'auto-flash';
     }
 
     if (testGeminiBtn) {
