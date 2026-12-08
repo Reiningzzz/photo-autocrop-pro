@@ -48,7 +48,7 @@ jobs:
 
   build-macos:
     name: Build macOS (DMG & Smoke Test)
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -63,7 +63,19 @@ jobs:
         run: npm install
 
       - name: Build macOS Artifacts (arm64 & x64 Protected Obfuscated)
-        run: node scripts/build-protected.js --platform mac --publish never
+        run: |
+          sudo mdutil -a -i off || true
+          for attempt in 1 2 3; do
+            echo "=== macOS Build Attempt $attempt/3 ==="
+            hdiutil detach -force "/Volumes/PhotoAutoCrop Pro Installer" 2>/dev/null || true
+            rm -rf dist/
+            if node scripts/build-protected.js --platform mac --publish never; then
+              exit 0
+            fi
+            echo "Build attempt $attempt failed, cleaning up before retry..."
+            sleep 5
+          done
+          exit 1
 
       - name: QA Automated Smoke Test (macOS App Launch Check)
         run: |
