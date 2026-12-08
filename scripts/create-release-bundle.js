@@ -20,7 +20,9 @@ const DIST_DIR = path.join(PROJECT_ROOT, 'dist');
 const MANUAL_DIR = path.join(PROJECT_ROOT, 'docs');
 const START_HTML_FILE = path.join(PROJECT_ROOT, 'START_HERE.html');
 
-const BUNDLE_ZIP_NAME = 'PhotoAutoCrop-Pro-v1.0.0-Windows-Release-Bundle.zip';
+const PKG_VERSION = require('../package.json').version;
+const SETUP_EXE_NAME = `PhotoAutoCrop-Pro-Setup-${PKG_VERSION}.exe`;
+const BUNDLE_ZIP_NAME = `PhotoAutoCrop-Pro-v${PKG_VERSION}-Windows-Release-Bundle.zip`;
 const FINAL_ZIP_PATH = path.join(DIST_DIR, BUNDLE_ZIP_NAME);
 const CHECKSUMS_FILE = path.join(DIST_DIR, 'SHA256_CHECKSUMS.txt');
 const STAGING_DIR = path.join(DIST_DIR, '.bundle-staging');
@@ -74,7 +76,7 @@ async function main() {
     log(`[1/6] 檢查必要發行資源...`, colors.bold);
     
     const portableExe = path.join(DIST_DIR, 'PhotoAutoCrop-Pro-Portable.exe');
-    const setupExe = path.join(DIST_DIR, 'PhotoAutoCrop-Pro-Setup-1.0.0.exe');
+    const setupExe = path.join(DIST_DIR, SETUP_EXE_NAME);
 
     const requiredFiles = [
         { path: portableExe, label: '可攜版執行檔 (Portable.exe)' },
@@ -117,13 +119,13 @@ async function main() {
     log(`\n[3/6] 生成 SHA256_CHECKSUMS.txt...`, colors.bold);
     const timestamp = new Date().toISOString();
     const checksumContent = [
-        `# PhotoAutoCrop Pro v1.0.0 Official SHA256 Checksums`,
+        `# PhotoAutoCrop Pro v${PKG_VERSION} Official SHA256 Checksums`,
         `# Generated: ${timestamp}`,
         `# Product Permalink: photocrop-pro`,
         `# 100% Zero-Cloud Leak Offline Verification`,
         ``,
         `${portableHash} *PhotoAutoCrop-Pro-Portable.exe`,
-        `${setupHash} *PhotoAutoCrop-Pro-Setup-1.0.0.exe`,
+        `${setupHash} *${SETUP_EXE_NAME}`,
         ``
     ].join('\r\n');
 
@@ -142,7 +144,7 @@ async function main() {
     fs.copyFileSync(portableExe, path.join(STAGING_DIR, 'PhotoAutoCrop-Pro-Portable.exe'));
 
     log(`  • 複製 Setup 執行檔至暫存區...`);
-    fs.copyFileSync(setupExe, path.join(STAGING_DIR, 'PhotoAutoCrop-Pro-Setup-1.0.0.exe'));
+    fs.copyFileSync(setupExe, path.join(STAGING_DIR, SETUP_EXE_NAME));
 
     // 複製 START_HERE 國際化上手導航頁
     log(`  • 複製 START_HERE.html 至暫存區...`);
@@ -191,7 +193,7 @@ async function main() {
     
     const expectedEntries = [
         'PhotoAutoCrop-Pro-Portable.exe',
-        'PhotoAutoCrop-Pro-Setup-1.0.0.exe',
+        SETUP_EXE_NAME,
         'START_HERE.html',
         'SHA256_CHECKSUMS.txt',
         'docs/INSTALLATION_GUIDE.md',
