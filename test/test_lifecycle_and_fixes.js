@@ -327,7 +327,9 @@ async function launchElectronApp() {
     `--remote-debugging-port=${cdpPort}`,
     `--user-data-dir=${tempUserData}`,
     '--disable-gpu',
-    '--no-sandbox'
+    '--no-sandbox',
+    '--disable-features=CalculateNativeWinOcclusion',
+    '--disable-backgrounding-occluded-windows'
   ];
 
   const child = spawn(electronPath, args, {
@@ -591,6 +593,9 @@ async function importSampleAndWait(app) {
   await app.setFileInputFiles('#fileInput', [photoPath]);
   await app.waitFor(`
     document.querySelectorAll('#photosStrip .strip-card').length >= 1 &&
+    window.annotator &&
+    window.annotator.image &&
+    getComputedStyle(document.getElementById('dropzoneOverlay')).display === 'none' &&
     document.getElementById('mainCanvas').width > 0 &&
     document.getElementById('mainCanvas').height > 0
   `, 15000);
