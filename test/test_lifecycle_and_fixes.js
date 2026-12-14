@@ -96,13 +96,41 @@ function ensureTestPhotoPath(tempDir) {
   if (fs.existsSync(SAMPLE_PHOTO)) {
     return SAMPLE_PHOTO;
   }
-  const fallbackPath = path.join(tempDir, 'fallback_test.jpg');
-  // 最小有效 1x1 JPEG
-  const minJpg = Buffer.from(
-    '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=',
-    'base64'
-  );
-  fs.writeFileSync(fallbackPath, minJpg);
+  const zlib = require('zlib');
+  const fallbackPath = path.join(tempDir, 'fallback_test.png');
+  const w = 800;
+  const h = 600;
+  const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const crc32 = (buf) => {
+    let c = ~0;
+    for (let i = 0; i < buf.length; i++) {
+      c ^= buf[i];
+      for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0);
+    }
+    return (~c) >>> 0;
+  };
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length, 0);
+    const typeBuf = Buffer.from(type);
+    const crcBuf = Buffer.alloc(4);
+    crcBuf.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
+    return Buffer.concat([len, typeBuf, data, crcBuf]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  const raw = Buffer.alloc((1 + w * 3) * h, 240);
+  for (let y = 0; y < h; y++) raw[y * (1 + w * 3)] = 0;
+  const pngBuf = Buffer.concat([
+    sig,
+    chunk('IHDR', ihdr),
+    chunk('IDAT', zlib.deflateSync(raw)),
+    chunk('IEND', Buffer.alloc(0))
+  ]);
+  fs.writeFileSync(fallbackPath, pngBuf);
   return fallbackPath;
 }
 
@@ -217,26 +245,41 @@ class CdpClient {
     const x2 = Math.round(box.left + box.width * normX2);
     const y2 = Math.round(box.top + box.height * normY2);
 
+    await this.send('Page.bringToFront').catch(() => {});
+    await this.send('Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      x: x1,
+      y: y1,
+      button: 'none',
+      buttons: 0,
+      pointerType: 'mouse'
+    });
     await this.send('Input.dispatchMouseEvent', {
       type: 'mousePressed',
       x: x1,
       y: y1,
       button: 'left',
-      clickCount: 1
+      buttons: 1,
+      clickCount: 1,
+      pointerType: 'mouse'
     });
     await sleep(40);
     await this.send('Input.dispatchMouseEvent', {
       type: 'mouseMoved',
       x: Math.round((x1 + x2) / 2),
       y: Math.round((y1 + y2) / 2),
-      button: 'left'
+      button: 'left',
+      buttons: 1,
+      pointerType: 'mouse'
     });
     await sleep(40);
     await this.send('Input.dispatchMouseEvent', {
       type: 'mouseMoved',
       x: x2,
       y: y2,
-      button: 'left'
+      button: 'left',
+      buttons: 1,
+      pointerType: 'mouse'
     });
     await sleep(40);
     await this.send('Input.dispatchMouseEvent', {
@@ -244,7 +287,9 @@ class CdpClient {
       x: x2,
       y: y2,
       button: 'left',
-      clickCount: 1
+      buttons: 0,
+      clickCount: 1,
+      pointerType: 'mouse'
     });
     await sleep(120);
   }
