@@ -345,7 +345,7 @@
       <!-- 每日免費辨識額度徽章 (支援跨日自動重設 / PRO 無限制) -->
       <div class="quota-badge" id="dailyQuotaBadge" data-i18n-title="quota_badge_title" title="Click to view daily free detection quota details" style="display:inline-flex; align-items:center; gap:5px; padding: 4px 10px; border-radius: var(--radius-sm); font-size: 0.8rem; font-weight: 600; cursor: pointer; border: 1px solid var(--border); background: var(--bg-secondary); color: var(--text-primary); transition: all 0.2s ease;">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color:#f59e0b;"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-        <span id="dailyQuotaText" data-i18n="quota_remaining_text">Free Quota: 30 remaining</span>
+        <span id="dailyQuotaText">Free Quota: 30 remaining</span>
       </div>
 
       <!-- 商業授權徽章 -->
@@ -369,7 +369,7 @@
 
   <!-- ═══ 斷點續做橫條 (Resume Banner) ═══ -->
   <div class="resume-banner" id="resumeBanner">
-    <div id="resumeText" style="display:flex; align-items:center; gap:8px;" data-i18n="resume_banner_text">Unfinished session detected: 0 photos found, resumed at #1</div>
+    <div id="resumeText" style="display:flex; align-items:center; gap:8px;">Unfinished session detected: 0 photos found, resumed at #1</div>
     <div class="resume-actions" style="display:flex; align-items:center; gap:10px;">
       <button class="btn btn-primary btn-sm" id="resumeBtn">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
@@ -445,7 +445,7 @@
           <span class="batch-spinner" id="batchSpinner"></span>
           <div class="batch-info">
             <span class="batch-title" id="batchTitle" data-i18n="batch_status_title">Batch Auto-Detection in Progress...</span>
-            <span class="batch-detail" id="batchDetail" data-i18n="batch_status_detail">Processing photo 0 / 0</span>
+            <span class="batch-detail" id="batchDetail">Processing photo 0 / 0</span>
           </div>
         </div>
         <div class="batch-meter-container">
@@ -845,7 +845,7 @@
         <div class="modal-title-wrap">
           <h3 style="display:flex; align-items:center; gap:8px;">
             <span data-i18n="export_modal_title">Batch Photo Direct Export</span>
-            <span id="exportTotalBadge" class="dup-sim-tag" data-i18n="export_total_count_unit">0 photos total</span>
+            <span id="exportTotalBadge" class="dup-sim-tag">0 photos total</span>
           </h3>
           <p class="modal-subtitle" style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;">
             <span data-i18n="export_modal_desc">Stream directly to local destination folder without extraction. Click thumbnails to rotate.</span>
@@ -882,7 +882,7 @@
         
         <div class="custom-prefix-wrap" id="customPrefixWrap" style="display:none;">
           <input type="text" id="exportCustomPrefix" class="form-input" data-i18n-placeholder="export_prefix_placeholder" placeholder="e.g. 1985_Family_Trip" style="width: 200px;">
-          <div class="prefix-preview-tag" id="exportPrefixPreview" data-i18n="export_prefix_preview_text">Preview: 1985_Family_Trip_001.jpg</div>
+          <div class="prefix-preview-tag" id="exportPrefixPreview">Preview: 1985_Family_Trip_001.jpg</div>
         </div>
 
         <div class="gallery-quick-actions">
@@ -900,7 +900,7 @@
       <!-- 匯出中進度指示條 (預設隱藏，保障流暢不卡死) -->
       <div id="exportProgressWrap" style="display:none; padding: 14px 20px; background: var(--bg-subtle); border-top: 1px solid var(--border);">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; font-size:0.8rem; font-weight:600; color:var(--text-main);">
-          <span id="exportProgressText" data-i18n="export_progress_status">Exporting photos: 1 / 10...</span>
+          <span id="exportProgressText">Exporting photos: 1 / 10...</span>
           <span id="exportProgressPct">10%</span>
         </div>
         <div style="width:100%; height:6px; background:var(--border); border-radius:999px; overflow:hidden;">
@@ -1911,7 +1911,7 @@
           requestAnimationFrame(() => globalDragOverlay.classList.add('is-active'));
         }
       }
-    });
+    }, true);
 
     window.addEventListener('dragover', (e) => {
       e.preventDefault();
@@ -1932,7 +1932,7 @@
           }, 200);
         }
       }
-    });
+    }, true);
 
     window.addEventListener('drop', (e) => {
       e.preventDefault();
@@ -2532,6 +2532,28 @@
         return;
       }
 
+      // 統計已核准相片並收集尚未辨識的相片索引（isFullyApproved 核心防護，杜絕已核准成果被覆蓋）
+      let skippedApprovedCount = 0;
+      const pendingIndices = [];
+      photos.forEach((p, idx) => {
+        const isFullyApproved = p.regions && p.regions.length > 0 && p.regions.every(r => r.status === 'approved');
+        if (isFullyApproved) {
+          skippedApprovedCount++;
+        }
+        // 尚未辨識：沒有 regions 或 regions 為空
+        const hasDetected = Array.isArray(p.regions) && p.regions.length > 0;
+        if (!hasDetected) {
+          pendingIndices.push(idx);
+        }
+      });
+
+      const batchBanner = document.getElementById('batchBanner');
+      if (pendingIndices.length === 0) {
+        if (batchBanner) batchBanner.style.display = 'none';
+        showSafeToast(t('batch_all_done_toast', {}, 'All photos have been recognized. No re-run needed.'));
+        return;
+      }
+
       // 🧠 優先鎖定相簿版型記憶：若目前尚未記憶，但相片庫中已有核准的照片或當前照片已標定，立即鎖定為全相簿記憶基準！
       if (window.layoutMemory && !window.layoutMemory.hasLayout()) {
         const approvedCandidate = photos.find(p => p.regions && p.regions.some(r => r.status === 'approved')) || (activePhotoIdx >= 0 ? photos[activePhotoIdx] : null);
@@ -2551,7 +2573,6 @@
       isBatchPaused = false;
       batchCancelRequested = false;
 
-      const batchBanner = document.getElementById('batchBanner');
       const batchTitle = document.getElementById('batchTitle');
       const batchDetail = document.getElementById('batchDetail');
       const batchMeterFill = document.getElementById('batchMeterFill');
@@ -2578,27 +2599,6 @@
             batchCancelRequested = true;
             if (batchTitle) batchTitle.textContent = t('batch_stopping_status', {}, '正在停止批次辨識...');
           };
-        }
-
-        // 統計已核准相片並收集尚未辨識的相片索引（isFullyApproved 核心防護，杜絕已核准成果被覆蓋）
-        let skippedApprovedCount = 0;
-        const pendingIndices = [];
-        photos.forEach((p, idx) => {
-          const isFullyApproved = p.regions && p.regions.length > 0 && p.regions.every(r => r.status === 'approved');
-          if (isFullyApproved) {
-            skippedApprovedCount++;
-          }
-          // 尚未辨識：沒有 regions 或 regions 為空
-          const hasDetected = Array.isArray(p.regions) && p.regions.length > 0;
-          if (!hasDetected) {
-            pendingIndices.push(idx);
-          }
-        });
-
-        if (pendingIndices.length === 0) {
-          if (batchBanner) batchBanner.style.display = 'none';
-          showSafeToast(t('batch_all_done_toast', {}, 'All photos have been recognized. No re-run needed.'));
-          return;
         }
 
         // 智慧排程：優先從當前相片（或當前之後）的第一張尚未辨識相片開始，再循環前面未辨識相片
@@ -3203,11 +3203,8 @@
         }
       } else if (isKeyMatch(e, 'deleteCrop')) {
         e.preventDefault();
-        const activeRegion = annotator.getActiveRegion();
-        if (activeRegion) {
-          annotator.deleteActiveRegion();
-          saveDebounced();
-        }
+        e.stopImmediatePropagation();
+        document.getElementById('actDeleteBtn')?.click();
       } else if (isKeyMatch(e, 'rotateRight')) {
         e.preventDefault();
         const rotateBtn = document.getElementById('actRotateBtn');
@@ -3221,6 +3218,7 @@
       } else if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z') && !e.shiftKey) {
         // ↩️ 全域復原 (Undo): 隨時退回上一步（多步驟歷史棧，上限 50 步）
         e.preventDefault();
+        e.stopImmediatePropagation();
         if (annotator && typeof annotator.undo === 'function') {
           const res = annotator.undo();
           if (res && res.success) {
@@ -3243,6 +3241,7 @@
       ) {
         // ↪️ 全域重做推進 (Redo): 按 X 鍵、Ctrl+Y 或 Ctrl+Shift+Z 推進下一步完整步驟
         e.preventDefault();
+        e.stopImmediatePropagation();
         if (annotator && typeof annotator.redo === 'function') {
           const res = annotator.redo();
           if (res && res.success) {
@@ -3259,7 +3258,7 @@
           }
         }
       }
-    });
+    }, true);
 
 
     // ── 命名規則同步：原檔名_1.jpg, 原檔名_2.jpg ──
@@ -3917,6 +3916,9 @@
       if (!r) return;
       if (typeof annotator.recordHistory === 'function') annotator.recordHistory();
       r.rotation = ((r.rotation || 0) + 90) % 360;
+      if (photos[activePhotoIdx]) {
+        photos[activePhotoIdx].regions = annotator.regions;
+      }
       markUnexportedChanges(true);
       annotator.draw();
       renderRegionList();
@@ -3933,6 +3935,9 @@
       if (typeof annotator.recordHistory === 'function') annotator.recordHistory();
       // 核准/取消核准：保持目前使用者的幾何透視與旋轉狀態
       r.status = (r.status === 'approved') ? 'pending' : 'approved';
+      if (photos[activePhotoIdx]) {
+        photos[activePhotoIdx].regions = annotator.regions;
+      }
       markUnexportedChanges(true);
       if (r.status === 'approved' && window.layoutMemory && photos[activePhotoIdx]) {
         window.layoutMemory.learnFromPhoto(photos[activePhotoIdx]);
@@ -5528,6 +5533,18 @@
       // 8. 若重複比對彈窗正在顯示，立即重繪
       if (duplicateModal && duplicateModal.classList.contains('visible')) {
         renderDuplicateModalContent();
+      }
+      // 9. 若匯出審查彈窗正在顯示，即時更新總數、檔名預覽與目標路徑提示
+      if (exportReviewModal && exportReviewModal.classList.contains('visible')) {
+        if (exportTotalBadge) {
+          exportTotalBadge.textContent = t('export_total_count_unit', { count: currentReviewItems.length }, `${currentReviewItems.length} photos total`);
+        }
+        updateNamingPreview();
+        const lastFolder = localStorage.getItem('photoautocrop_last_export_folder');
+        const pipelineTitleEl = document.querySelector('[data-i18n="export_pipeline_title"]');
+        if (pipelineTitleEl && lastFolder) {
+          pipelineTitleEl.textContent = t('export_stream_last_folder', { folder: lastFolder }, `專業直出模式：串流直寫硬碟 (上次直存至「${lastFolder}」)`);
+        }
       }
     });
 

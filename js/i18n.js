@@ -651,7 +651,13 @@ const I18N_LOCALES = {
     "about_version_label": "v1.0.1 Commercial Release",
     "snapshot_label_auto": "Auto Snapshot",
     "snapshot_label_pre_clear": "Pre-Clear Backup",
-    "snapshot_label_manual": "Manual Snapshot"
+    "snapshot_label_manual": "Manual Snapshot",
+    "loupe_zoom_label": "🔍 3× Edge Zoom",
+    "group_box_label": "Shift Multi-Select",
+    "group_box_dragging": "Drag to Box Select",
+    "group_selecting": "Selecting",
+    "group_selected_count": "Selection:",
+    "group_selected_suffix": "marked"
   },
   "zh-TW": {
     "inspector_detail_title": "邊框細節檢驗：{name}",
@@ -1300,7 +1306,13 @@ const I18N_LOCALES = {
     "about_version_label": "v1.0.1 商業正式版",
     "snapshot_label_auto": "自動快照",
     "snapshot_label_pre_clear": "清空前防呆備份",
-    "snapshot_label_manual": "手動快照"
+    "snapshot_label_manual": "手動快照",
+    "loupe_zoom_label": "🔍 3× 邊界放大",
+    "group_box_label": "Shift 群組框選",
+    "group_box_dragging": "拖曳框選中",
+    "group_selecting": "已圈選",
+    "group_selected_count": "已選取",
+    "group_selected_suffix": "個相片框"
   },
   "zh-CN": {
     "inspector_detail_title": "边框细节检验：{name}",
@@ -1949,7 +1961,13 @@ const I18N_LOCALES = {
     "about_version_label": "v1.0.1 商业正式版",
     "snapshot_label_auto": "自动快照",
     "snapshot_label_pre_clear": "清空前防误删备份",
-    "snapshot_label_manual": "手动快照"
+    "snapshot_label_manual": "手动快照",
+    "loupe_zoom_label": "🔍 3× 边界放大",
+    "group_box_label": "Shift 群组框选",
+    "group_box_dragging": "拖拽框选中",
+    "group_selecting": "已圈选",
+    "group_selected_count": "已选取",
+    "group_selected_suffix": "个相片框"
   },
   "ja": {
     "inspector_detail_title": "境界詳細検査：{name}",
@@ -2598,7 +2616,13 @@ const I18N_LOCALES = {
     "about_version_label": "v1.0.1 商用リリース版",
     "snapshot_label_auto": "自動スナップショット",
     "snapshot_label_pre_clear": "クリア前自動バックアップ",
-    "snapshot_label_manual": "手動スナップショット"
+    "snapshot_label_manual": "手動スナップショット",
+    "loupe_zoom_label": "🔍 3× 境界拡大",
+    "group_box_label": "Shift 範囲選択",
+    "group_box_dragging": "範囲選択中",
+    "group_selecting": "選択中",
+    "group_selected_count": "選択:",
+    "group_selected_suffix": "件"
   },
   "de": {
     "inspector_detail_title": "Rahmen-Prüfung: {name}",
@@ -3247,7 +3271,13 @@ const I18N_LOCALES = {
     "about_version_label": "v1.0.1 Kommerzielle Veröffentlichung",
     "snapshot_label_auto": "Automatischer Schnappschuss",
     "snapshot_label_pre_clear": "Sicherung vor dem Leeren",
-    "snapshot_label_manual": "Manueller Schnappschuss"
+    "snapshot_label_manual": "Manueller Schnappschuss",
+    "loupe_zoom_label": "🔍 3× Rand-Zoom",
+    "group_box_label": "Shift-Mehrfachauswahl",
+    "group_box_dragging": "Auswahlbereich ziehen",
+    "group_selecting": "Ausgewählt",
+    "group_selected_count": "Auswahl:",
+    "group_selected_suffix": "markiert"
   },
   "fr": {
     "inspector_detail_title": "Inspection des bords : {name}",
@@ -3896,7 +3926,13 @@ const I18N_LOCALES = {
     "about_version_label": "v1.0.1 Version commerciale",
     "snapshot_label_auto": "Instantané automatique",
     "snapshot_label_pre_clear": "Sauvegarde avant effacement",
-    "snapshot_label_manual": "Instantané manuel"
+    "snapshot_label_manual": "Instantané manuel",
+    "loupe_zoom_label": "🔍 Zoom bord 3×",
+    "group_box_label": "Sélection Shift",
+    "group_box_dragging": "Glisser pour sélectionner",
+    "group_selecting": "Sélectionné",
+    "group_selected_count": "Sélection :",
+    "group_selected_suffix": "marqué(s)"
   },
   "es": {
     "inspector_detail_title": "Inspección de bordes: {name}",
@@ -4545,7 +4581,13 @@ const I18N_LOCALES = {
     "about_version_label": "v1.0.1 Versión comercial",
     "snapshot_label_auto": "Instantánea automática",
     "snapshot_label_pre_clear": "Copia previa al vaciado",
-    "snapshot_label_manual": "Instantánea manual"
+    "snapshot_label_manual": "Instantánea manual",
+    "loupe_zoom_label": "🔍 Zoom borde 3×",
+    "group_box_label": "Selección Shift",
+    "group_box_dragging": "Arrastrar para seleccionar",
+    "group_selecting": "Seleccionado",
+    "group_selected_count": "Selección:",
+    "group_selected_suffix": "marcado(s)"
   }
 };
 
