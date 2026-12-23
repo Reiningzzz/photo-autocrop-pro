@@ -1,0 +1,39 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PhotoAutoCrop Pro — Try 3 Photos Free</title>
+<meta name="description" content="Photograph a whole album page. Split every photo — no peeling, no scanner. 100% offline. Try 3 photos free.">
+<style>
+body{font-family:Georgia,serif;margin:0;background:#faf6ef;color:#2b2118;line-height:1.6}
+.wrap{max-width:760px;margin:auto;padding:48px 24px;text-align:center}
+h1{font-size:2.4rem;line-height:1.2} .sub{font-size:1.15rem;color:#5a4a3a}
+.btn{display:inline-block;margin:10px;padding:16px 28px;border-radius:12px;background:#2b2118;color:#fff;text-decoration:none;font-size:1.1rem}
+.btn.alt{background:#fff;color:#2b2118;border:2px solid #2b2118}
+.steps{text-align:left;max-width:520px;margin:36px auto;background:#fff;padding:24px 32px;border-radius:16px}
+small{color:#7a6a5a} .price{font-size:1.3rem;margin-top:40px}
+</style></head><body><div class="wrap">
+<p><small>PHOTOAUTOCROP PRO</small></p>
+<h1>Old albums tear.<br>Your photos don't have to.</h1>
+<p class="sub">Photograph one whole album page — PhotoAutoCrop Pro splits and straightens every print. No peeling sticky pages. No scanner. 100% offline on your computer.</p>
+<p><strong>Try 3 photos free. No account, no card.</strong></p>
+<div id="downloads">
+<a class="btn" data-os="windows" href="https://github.com/Reiningzzz/photo-autocrop-pro/releases/download/v1.0.1/PhotoAutoCrop-Pro-v1.0.1-Windows-Release-Bundle.zip">Download for Windows</a>
+<a class="btn alt" data-os="mac-arm" href="https://github.com/Reiningzzz/photo-autocrop-pro/releases/download/v1.0.1/PhotoAutoCrop-Pro-Mac-1.0.1-arm64.dmg">Download for Mac (Apple Silicon)</a>
+<a class="btn alt" data-os="mac-intel" href="https://github.com/Reiningzzz/photo-autocrop-pro/releases/download/v1.0.1/PhotoAutoCrop-Pro-Mac-1.0.1-x64.dmg">Download for Mac (Intel)</a>
+</div>
+<div class="steps"><h2>Three steps</h2><ol>
+<li>Photograph a whole album page with your phone.</li>
+<li>Open the photo in PhotoAutoCrop Pro — every print is split and straightened.</li>
+<li>Review, name, and export at 300 DPI. EXIF kept.</li></ol></div>
+<p class="price">Like it? <strong>$19 one-time</strong> (Pro $39). No subscription.</p>
+<p><a class="btn" id="buy" href="https://tonyverse038.gumroad.com/l/photocrop-pro">Get PhotoAutoCrop Pro on Gumroad</a></p>
+<p><small>Windows &amp; macOS · 100% offline · 30-day refund</small></p>
+</div>
+<script>
+// UTM passthrough + click measurement hook (方案見 README；部署時接 GA4/Plausible/Cloudflare)
+const p=new URLSearchParams(location.search);
+const utm=['utm_source','utm_medium','utm_campaign','utm_content'].filter(k=>p.get(k)).map(k=>k+'='+encodeURIComponent(p.get(k))).join('&');
+if(utm){const b=document.getElementById('buy');b.href+='?'+utm;}
+document.querySelectorAll('#downloads a,#buy').forEach(a=>a.addEventListener('click',()=>{
+  const ev={event:'cta_click',target:a.dataset.os||'gumroad',source:p.get('utm_source')||'direct',campaign:p.get('utm_campaign')||'',content:p.get('utm_content')||''};
+  window.dataLayer=window.dataLayer||[];window.dataLayer.push(ev);console.log(ev);
+}));
+</script></body></html>
