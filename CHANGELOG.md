@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.0.4] - 2026-12-25
+
+### Improved
+- **Expanded Free Trial Quota**: Increased cumulative free trial limit from 3 to 10 exported photos (`TRIAL_LIMIT = 10`, synced frontend/backend HMAC enforcement, 7-locale i18n strings, and BDD test coverage) so new users can verify 2–3 full album pages before purchasing.
+- **Landing Page (`docs/index.html`)**: Updated trial copy and download release links to `v1.0.4`.
+
 ## [1.0.3] - 2026-12-25
 
 ### Fixed & Improved

@@ -118,7 +118,7 @@ async function runAllTests() {
 
       const resRecent = await getLicenseStatus();
       assert.strictEqual(resRecent.isPro, true, '10 天前授權應在 30 天寬限期內 (isPro === true)');
-      assert.strictEqual(resRecent.trialLimit, 3, '應回傳標準試用上限 3');
+      assert.strictEqual(resRecent.trialLimit, 10, '應回傳標準試用上限 10');
       assert.strictEqual(resRecent.maskedKey, 'PRO--****-RACE', '應正確遮罩脫敏');
 
       // 2. 寫入 35 天前之過期授權（超出 30 天寬限期）
@@ -138,7 +138,7 @@ async function runAllTests() {
     }
   });
 
-  await test('Feature 01', '場景: Freemium 試用版限制前 3 張成果匯出', async () => {
+  await test('Feature 01', '場景: Freemium 試用版限制前 10 張成果匯出', async () => {
     const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 
     // 1. 驗證後端 API 試用上限契約一致性
@@ -151,7 +151,7 @@ async function runAllTests() {
     const checkFreemiumGateCode = match[1];
 
     const sandbox = {
-      licenseState: { isPro: false, trialLimit: 3 },
+      licenseState: { isPro: false, trialLimit: 10 },
       freemiumSelectedCount: { textContent: 0 },
       freemiumModal: {
         style: { display: 'none' },
@@ -178,20 +178,17 @@ async function runAllTests() {
     vm.createContext(sandbox);
     vm.runInContext(checkFreemiumGateCode, sandbox);
 
-    // 測試 A：未購買狀態批次匯出 5 張照片
+    // 測試 A：未購買狀態批次匯出 12 張照片
     let approvedItems = null;
-    const rawItems = [
-      { id: 'p1', name: 'photo1.jpg' },
-      { id: 'p2', name: 'photo2.jpg' },
-      { id: 'p3', name: 'photo3.jpg' },
-      { id: 'p4', name: 'photo4.jpg' },
-      { id: 'p5', name: 'photo5.jpg' }
-    ];
+    const rawItems = Array.from({ length: 12 }, (_, idx) => ({
+      id: `p${idx + 1}`,
+      name: `photo${idx + 1}.jpg`
+    }));
 
     sandbox.checkFreemiumGate(rawItems, (approved) => { approvedItems = approved; });
     assert.strictEqual(approvedItems, null, '超過試用限制時，不可直接放行匯出');
     assert.strictEqual(sandbox.freemiumModal.classList.contains('visible'), true, '必須彈出 Freemium 升級提示彈窗');
-    assert.strictEqual(sandbox.freemiumSelectedCount.textContent, 5, '彈窗應精確顯示目前選取的相片張數 5');
+    assert.strictEqual(sandbox.freemiumSelectedCount.textContent, 12, '彈窗應精確顯示目前選取的相片張數 12');
 
     // 測試 B：驗證「前往 Gumroad 購買」按鈕綁定之網址與 UTM
     sandbox.freemiumBuyBtn.onclick();
@@ -204,26 +201,26 @@ async function runAllTests() {
     // 測試 C：模擬點擊「匯出試用樣本」按鈕
     sandbox.freemiumExportSampleBtn.onclick();
     assert.ok(Array.isArray(approvedItems), '應成功觸發 approvedItems 回呼');
-    assert.strictEqual(approvedItems.length, 3, '試用模式下僅截取前 3 張成果匯出');
-    assert.deepStrictEqual(approvedItems, rawItems.slice(0, 3), '截取的 3 張相片應與前 3 張項目完全一致');
+    assert.strictEqual(approvedItems.length, 10, '試用模式下僅截取前 10 張成果匯出');
+    assert.deepStrictEqual(approvedItems, rawItems.slice(0, 10), '截取的 10 張相片應與前 10 張項目完全一致');
 
     // 測試 D：已購買 PRO 狀態下直接放行
     sandbox.licenseState.isPro = true;
     let proApproved = null;
     sandbox.checkFreemiumGate(rawItems, (approved) => { proApproved = approved; });
-    assert.strictEqual(proApproved.length, 5, 'PRO 版狀態應直接放行全部 5 張相片，不觸發攔截');
+    assert.strictEqual(proApproved.length, 12, 'PRO 版狀態應直接放行全部 12 張相片，不觸發攔截');
   });
 
-  await test('Feature 01', '場景: 累計試用 3 張滿額阻斷、後端 HMAC 防竄改與跨次累計持久化', async () => {
+  await test('Feature 01', '場景: 累計試用 10 張滿額阻斷、後端 HMAC 防竄改與跨次累計持久化', async () => {
     const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
     const match = indexHtml.match(/(function checkFreemiumGate\s*\([\s\S]*?\n    \})/);
     assert.ok(match, 'index.html 必須具備 checkFreemiumGate 函式');
 
-    // 1. 前端沙箱驗證：已用 2 張 (剩 1 張) 與已用 3 張 (剩 0 張)
+    // 1. 前端沙箱驗證：已用 9 張 (剩 1 張) 與已用 10 張 (剩 0 張)
     const exhaustedEl = { style: { display: 'none' } };
     const sampleBtn = { style: { display: '' }, textContent: '' };
     const sandbox = {
-      licenseState: { isPro: false, trialLimit: 3, trialUsed: 2 },
+      licenseState: { isPro: false, trialLimit: 10, trialUsed: 9 },
       freemiumSelectedCount: { textContent: 0 },
       freemiumModal: {
         style: { display: 'none' },
@@ -263,11 +260,11 @@ async function runAllTests() {
     sampleBtn.onclick();
     assert.strictEqual(partialApproved.length, 1, '樣本按鈕應僅放行剩餘 1 張');
 
-    // 累計滿 3 張 (剩 0 張) 時選 1 張 -> 強制攔截並隱藏樣本按鈕
-    sandbox.licenseState.trialUsed = 3;
+    // 累計滿 10 張 (剩 0 張) 時選 1 張 -> 強制攔截並隱藏樣本按鈕
+    sandbox.licenseState.trialUsed = 10;
     let blockedApproved = null;
     sandbox.checkFreemiumGate([{ id: 'p1' }], (items) => { blockedApproved = items; });
-    assert.strictEqual(blockedApproved, null, '累計滿 3 張後連單張匯出都必須阻斷');
+    assert.strictEqual(blockedApproved, null, '累計滿 10 張後連單張匯出都必須阻斷');
     assert.strictEqual(sandbox.freemiumModal.classList.contains('visible'), true, '必須彈出升級視窗');
     assert.strictEqual(exhaustedEl.style.display, 'block', '必須顯示試用額度已用盡提示');
     assert.strictEqual(sampleBtn.style.display, 'none', '必須隱藏樣本匯出按鈕');
@@ -308,28 +305,28 @@ async function runAllTests() {
 
       const s0 = await reqJson('GET', '/api/license-status');
       assert.strictEqual(s0.data.trialUsed, 0);
-      assert.strictEqual(s0.data.trialRemaining, 3);
+      assert.strictEqual(s0.data.trialRemaining, 10);
 
-      const u1 = await reqJson('POST', '/api/trial-usage', { exportedCount: 2 });
-      assert.strictEqual(u1.data.trialUsed, 2);
-      assert.strictEqual(u1.data.trialRemaining, 1);
+      const u1 = await reqJson('POST', '/api/trial-usage', { exportedCount: 6 });
+      assert.strictEqual(u1.data.trialUsed, 6);
+      assert.strictEqual(u1.data.trialRemaining, 4);
 
       // 重置授權不應清除累計試用次數
       await reqJson('POST', '/api/clear-license');
       const sAfterClear = await reqJson('GET', '/api/license-status');
-      assert.strictEqual(sAfterClear.data.trialUsed, 2, 'clear-license 不可歸零試用次數');
+      assert.strictEqual(sAfterClear.data.trialUsed, 6, 'clear-license 不可歸零試用次數');
 
-      const u2 = await reqJson('POST', '/api/trial-usage', { exportedCount: 1 });
-      assert.strictEqual(u2.data.trialUsed, 3);
+      const u2 = await reqJson('POST', '/api/trial-usage', { exportedCount: 4 });
+      assert.strictEqual(u2.data.trialUsed, 10);
       assert.strictEqual(u2.data.trialRemaining, 0);
 
-      // 竄改 trial_usage.json 企圖歸零 -> 必須判定 tampered 並鎖定為 3
+      // 竄改 trial_usage.json 企圖歸零 -> 必須判定 tampered 並鎖定為 10
       const rawTrial = JSON.parse(fs.readFileSync(trialFile, 'utf8'));
       rawTrial.used = 0;
       fs.writeFileSync(trialFile, JSON.stringify(rawTrial, null, 2), 'utf8');
       const tamperedCheck = serverModule.readTrialUsage();
       assert.strictEqual(tamperedCheck.tampered, true, '竄改 trial_usage.json 必須被 HMAC 識別');
-      assert.strictEqual(tamperedCheck.used, 3, '被竄改後必須鎖定為已用盡上限');
+      assert.strictEqual(tamperedCheck.used, 10, '被竄改後必須鎖定為已用盡上限');
     } finally {
       serverModule.saveLicenseConfig(origConfig);
       if (hadTrialFile) {

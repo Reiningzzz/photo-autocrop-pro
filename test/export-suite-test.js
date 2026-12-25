@@ -618,18 +618,12 @@ async function runExportSuiteTests() {
     });
   }
 
-  await test('Group 4', '4.1 Freemium 試用版限制：未啟用狀態下 checkFreemiumGate 限制匯出前 3 張', () => {
+  await test('Group 4', '4.1 Freemium 試用版限制：未啟用狀態下 checkFreemiumGate 限制匯出前 10 張', () => {
     // 重置為未啟用狀態
     serverModule.saveLicenseConfig({ isPro: false, licenseKey: '', verifiedAt: '', email: '' });
 
-    const licenseState = { isPro: false, trialLimit: 3 };
-    const items = [
-      { id: 1, name: 'p1.jpg' },
-      { id: 2, name: 'p2.jpg' },
-      { id: 3, name: 'p3.jpg' },
-      { id: 4, name: 'p4.jpg' },
-      { id: 5, name: 'p5.jpg' }
-    ];
+    const licenseState = { isPro: false, trialLimit: 10 };
+    const items = Array.from({ length: 12 }, (_, idx) => ({ id: idx + 1, name: `p${idx + 1}.jpg` }));
 
     let passedItems = null;
     let gateTriggered = false;
@@ -640,7 +634,7 @@ async function runExportSuiteTests() {
         return;
       }
       gateTriggered = true;
-      // 用戶點擊「匯出試用樣本 (前 3 張)」
+      // 用戶點擊「匯出試用樣本 (前 10 張)」
       onApproved(itemsToExport.slice(0, licenseState.trialLimit));
     }
 
@@ -648,8 +642,8 @@ async function runExportSuiteTests() {
       passedItems = approved;
     });
 
-    assert.strictEqual(gateTriggered, true, '超過 3 張未啟用時必須觸發 Gate 攔截');
-    assert.strictEqual(passedItems.length, 3, '試用模式下僅放行前 3 張相片');
+    assert.strictEqual(gateTriggered, true, '超過 10 張未啟用時必須觸發 Gate 攔截');
+    assert.strictEqual(passedItems.length, 10, '試用模式下僅放行前 10 張相片');
   });
 
   await test('Group 4', '4.2 Gumroad 官方測試金鑰啟用 (PRO-TEST-VALID-KEY) 解鎖 Pro 版', async () => {

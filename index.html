@@ -639,9 +639,9 @@
       <div class="modal-body" style="padding: 24px;">
         <div style="text-align: center; margin-bottom: 18px;">
           <div style="width: 54px; height: 54px; background: rgba(245, 158, 11, 0.12); border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; margin: 0 auto 10px;"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg></div>
-          <h4 style="margin: 0 0 6px 0; font-size: 1.15rem;" data-i18n="freemium_limit_header">Trial Version Export Limit: 3 Photos</h4>
+          <h4 style="margin: 0 0 6px 0; font-size: 1.15rem;" data-i18n="freemium_limit_header">Trial Version Export Limit: 10 Photos</h4>
           <p id="freemiumLimitDesc" style="margin: 0; color: var(--text-muted); font-size: 0.88rem;"><span data-i18n="freemium_limit_prefix">You have selected</span> <strong><span id="freemiumSelectedCount">0</span></strong> <span data-i18n="freemium_limit_suffix">photos. Activate PRO License to remove export limits for continuous batch workflow.</span></p>
-          <p id="freemiumExhaustedNotice" data-i18n="freemium_exhausted_notice" style="display: none; margin: 10px 0 0 0; color: #f59e0b; font-size: 0.86rem; font-weight: 600;">Your 3 cumulative free trial exports have been used. Purchase a one-time license to unlock unlimited exports.</p>
+          <p id="freemiumExhaustedNotice" data-i18n="freemium_exhausted_notice" style="display: none; margin: 10px 0 0 0; color: #f59e0b; font-size: 0.86rem; font-weight: 600;">Your 10 cumulative free trial exports have been used. Purchase a one-time license to unlock unlimited exports.</p>
         </div>
         <div style="background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.2); border-radius: var(--radius-md); padding: 14px 16px; margin-bottom: 18px;">
           <div style="font-size: 0.88rem; font-weight: 600; margin-bottom: 8px; color: var(--text-primary);" data-i18n="freemium_features_header">PRO Commercial License includes:</div>
@@ -661,7 +661,7 @@
             <button class="btn btn-outline" id="freemiumEnterKeyBtn" style="flex: 1;">
               <span data-i18n="freemium_enter_key_btn">Enter License Key</span>
             </button>
-            <button class="btn btn-ghost" id="freemiumExportSampleBtn" style="flex: 1; color: var(--text-muted);" data-i18n-title="freemium_sample_title" data-i18n="freemium_sample_btn" title="Export first 3 sample photos for evaluation">Export 3 Sample Photos</button>
+            <button class="btn btn-ghost" id="freemiumExportSampleBtn" style="flex: 1; color: var(--text-muted);" data-i18n-title="freemium_sample_title" data-i18n="freemium_sample_btn" title="Export first 10 sample photos for evaluation">Export 10 Sample Photos</button>
           </div>
         </div>
       </div>
@@ -1118,7 +1118,7 @@
           </div>
           <h2 style="margin: 0 0 4px 0; font-size: 1.35rem; font-weight: 700; letter-spacing: -0.02em;">PhotoAutoCrop Pro</h2>
           <div style="font-size: 0.82rem; color: var(--text-muted); display:flex; align-items:center; justify-content:center; gap:8px;">
-            <span id="aboutVersionBadge" style="font-weight:600; color:var(--text-secondary);" data-i18n="about_version_label" data-edition="v3.6.0 Commercial Edition">v1.0.3 Commercial Release</span>
+            <span id="aboutVersionBadge" style="font-weight:600; color:var(--text-secondary);" data-i18n="about_version_label" data-edition="v3.6.0 Commercial Edition">v1.0.4 Commercial Release</span>
             <span>·</span>
             <span data-i18n="desktop_client_64bit">64-bit Desktop Client</span>
           </div>
@@ -1370,9 +1370,9 @@
       isPro: false,
       maskedKey: '',
       email: '',
-      trialLimit: 3,
+      trialLimit: 10,
       trialUsed: 0,
-      trialRemaining: 3
+      trialRemaining: 10
     };
     let pendingExportAction = null;
 
@@ -1392,7 +1392,7 @@
     }
 
     function getTrialQuotaInfo() {
-      const limit = Math.max(1, Number(licenseState.trialLimit) || 3);
+      const limit = Math.max(1, Number(licenseState.trialLimit) || 10);
       const used = licenseState.isPro ? 0 : Math.max(0, Number(licenseState.trialUsed) || 0, getStoredTrialUsed());
       const remaining = licenseState.isPro ? 999999 : Math.max(0, limit - used);
       return { limit, used, remaining };
@@ -1404,7 +1404,7 @@
       const beforeUsed = Math.max(0, Number(licenseState.trialUsed) || 0, getStoredTrialUsed());
       const localNext = beforeUsed + count;
       licenseState.trialUsed = localNext;
-      licenseState.trialRemaining = Math.max(0, (Number(licenseState.trialLimit) || 3) - localNext);
+      licenseState.trialRemaining = Math.max(0, (Number(licenseState.trialLimit) || 10) - localNext);
       setStoredTrialUsed(localNext);
       try {
         const res = await fetch('/api/trial-usage', {
@@ -1416,7 +1416,7 @@
           const data = await res.json();
           const finalUsed = Math.max(localNext, Number(data.trialUsed) || 0);
           licenseState.trialUsed = finalUsed;
-          licenseState.trialRemaining = Math.max(0, (Number(data.trialLimit) || 3) - finalUsed);
+          licenseState.trialRemaining = Math.max(0, (Number(data.trialLimit) || 10) - finalUsed);
           setStoredTrialUsed(finalUsed);
         }
       } catch (err) {
@@ -1450,7 +1450,7 @@
         const res = await fetch('/api/license-status');
         if (res.ok) {
           const data = await res.json();
-          const limit = Math.max(1, Number(data.trialLimit) || 3);
+          const limit = Math.max(1, Number(data.trialLimit) || 10);
           const mergedUsed = data.isPro ? 0 : Math.max(Number(data.trialUsed) || 0, getStoredTrialUsed());
           licenseState = {
             ...licenseState,
@@ -1644,7 +1644,7 @@
 
     // ── Freemium Gate 檢查攔截器 ──
     function checkFreemiumGate(itemsToExport, onApproved) {
-      const limit = Math.max(1, Number(licenseState.trialLimit) || 3);
+      const limit = Math.max(1, Number(licenseState.trialLimit) || 10);
       let storedUsed = 0;
       try {
         if (typeof localStorage !== 'undefined' && localStorage.getItem) {
@@ -1688,7 +1688,7 @@
           if (remaining < limit) {
             freemiumExportSampleBtn.textContent = _t('freemium_sample_remaining_btn', { count: remaining }, `Export Remaining ${remaining} Free`);
           } else {
-            freemiumExportSampleBtn.textContent = _t('freemium_sample_btn', {}, 'Try First 3 Photos');
+            freemiumExportSampleBtn.textContent = _t('freemium_sample_btn', {}, 'Try First 10 Photos');
           }
         }
       }

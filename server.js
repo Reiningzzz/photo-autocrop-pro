@@ -83,7 +83,7 @@ function isFriendsTestEdition() {
 }
 
 const LICENSE_HMAC_SECRET = 'PhotoAutoCrop-Pro-HMAC-License-Secret-2026-ZeroLeak#@!';
-const TRIAL_LIMIT = 3;
+const TRIAL_LIMIT = 10;
 
 /**
  * 試用累計次數 HMAC-SHA256 簽章產生器 (防手動清零 trial_usage.json)

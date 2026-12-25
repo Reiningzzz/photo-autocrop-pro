@@ -7,9 +7,10 @@
  *            呼叫視窗關閉 (WM_CLOSE)：斷言視窗正常關閉、Electron 主進程與本地 HTTP server 正常退出 (exit code 0, Port 釋放)
  *   [Case B] 尚未匯出且存在變更時關閉視窗：斷言觸發原生離開確認對話框 (will-prevent-unload) 而非靜默鎖死，
  *            確認離開後視窗與進程正常退出
- *   [Case C] 非 PRO 試用版匯出 > 3 張裁切框時，freemiumModal 正確顯示且 #freemiumSelectedCount === '4'，
+ *   [Case C] 非 PRO 試用版在剩餘試用額度為 2 張時匯出 4 張裁切框，freemiumModal 正確顯示且 #freemiumSelectedCount === '4'，
  *            無 TypeError；切換 7 國語系後計數節點仍存在且無 undefined / 未替換變數
  *   [Case D] Settings -> Theme 切換深淺色無 ReferenceError；全部相片已辨識後點擊「批次辨識」不卡死 batchBanner
+ *   [Case E] 非 PRO 試用版跨次累計匯出達 10 張後，第 11 張（單次 1 張）立即攔截、顯示試用額度已用盡提示並隱藏樣本按鈕
  */
 
 const assert = require('assert');
@@ -714,15 +715,15 @@ async function runTests() {
     }
   }
 
-  // ── Case C & D: Freemium > 3 張彈窗與 7 國語系 DOM、Theme 切換與批次辨識不卡死 ──
+  // ── Case C & D: Freemium 剩餘額度不足攔截與 7 國語系 DOM、Theme 切換與批次辨識不卡死 ──
   {
     let app = null;
     try {
       app = await launchElectronApp();
       await importSampleAndWait(app);
 
-      // 先確保有 4 個裁切框以測試 Freemium 試用版攔截 (> 3 張)
-      const caseCName = 'Case C: 非 PRO 試用版匯出 4 張時 freemiumModal 正常顯示計數 4，且 7 國語系切換不抹除計數節點';
+      // 先在試用模式下匯出 8 張 (4 + 4)，讓剩餘額度降至 2 張，接著嘗試匯出 4 張以觸發 Freemium 攔截
+      const caseCName = 'Case C: 非 PRO 試用版剩餘 2 張額度時匯出 4 張，freemiumModal 正常顯示計數 4，且 7 國語系切換不抹除計數節點';
       try {
         // 清除既有裁切框（避免自動辨識產生不確定數量）
         await app.evaluate(`
@@ -737,7 +738,36 @@ async function runTests() {
         await app.dragOnMainCanvas(0.55, 0.55, 0.88, 0.88);
         await app.waitFor(`document.querySelectorAll('#regionList .region-row').length === 4`, 5000);
 
-        // 點擊匯出 -> 應彈出 freemiumModal 且顯示 4
+        // 先執行 2 次正常匯出（4 + 4 = 8 張），消耗至剩餘 2 張試用額度
+        for (let round = 1; round <= 2; round++) {
+          for (const existing of fs.readdirSync(app.tempDownload)) {
+            try { fs.unlinkSync(path.join(app.tempDownload, existing)); } catch (_) {}
+          }
+          await app.evaluate(`document.getElementById('exportAllZipBtn').click()`);
+          await app.waitFor(`document.getElementById('exportReviewModal').classList.contains('visible')`, 8000);
+          await sleep(250);
+          await app.evaluate(`document.getElementById('confirmFinalExportBtn').click()`);
+
+          const dlStart = Date.now();
+          let exportedOk = false;
+          while (Date.now() - dlStart < 25000) {
+            const zips = fs.readdirSync(app.tempDownload).filter(f => f.toLowerCase().endsWith('.zip') && !f.endsWith('.crdownload'));
+            const modalClosed = await app.evaluate(`!document.getElementById('exportReviewModal').classList.contains('visible')`);
+            if (zips.length >= 1 && modalClosed) {
+              if (fs.statSync(path.join(app.tempDownload, zips[0])).size > 0) {
+                exportedOk = true;
+                break;
+              }
+            }
+            await sleep(250);
+          }
+          assert.ok(exportedOk, `Case C 第 ${round} 次匯出 4 張應順利完成`);
+        }
+
+        const usedBeforeGate = await app.evaluate(`window.licenseState && window.licenseState.trialUsed`);
+        assert.strictEqual(usedBeforeGate, 8, `兩輪匯出後累計應為 8 張，實際為 ${usedBeforeGate}`);
+
+        // 第 3 次維持 4 個框點擊匯出（4 > 剩餘 2 張）-> 應彈出 freemiumModal 且顯示 4
         await app.evaluate(`document.getElementById('exportAllZipBtn').click()`);
         await app.waitFor(`document.getElementById('freemiumModal').classList.contains('visible')`, 5000);
 
@@ -829,9 +859,9 @@ async function runTests() {
     }
   }
 
-  // ── Case E: 累計 3 張免費試用跨次累加與滿額強制阻斷 ──
+  // ── Case E: 累計 10 張免費試用跨次累加與滿額強制阻斷 ──
   {
-    const name = 'Case E: 非 PRO 試用版跨次累計匯出達 3 張後，第 4 張（單次 1 張）立即攔截且隱藏樣本按鈕';
+    const name = 'Case E: 非 PRO 試用版跨次累計匯出達 10 張後，第 11 張（單次 1 張）立即攔截且隱藏樣本按鈕';
     let app = null;
     try {
       app = await launchElectronApp();
@@ -871,17 +901,28 @@ async function runTests() {
         assert.ok(ok, `第 ${expectedNewZipIdx} 次試用匯出必須成功完成並產出 ZIP`);
       }
 
-      // 第 1 次匯出 2 張（累計 2/3）
-      await exportBatchAndWaitZip([[0.10, 0.10, 0.42, 0.42], [0.55, 0.10, 0.88, 0.42]], 1);
+      // 第 1 次匯出 4 張（累計 4/10）
+      const fourQuadrants = [[0.10, 0.10, 0.42, 0.42], [0.55, 0.10, 0.88, 0.42], [0.10, 0.55, 0.42, 0.88], [0.55, 0.55, 0.88, 0.88]];
+      await exportBatchAndWaitZip(fourQuadrants, 1);
       const usedAfter1 = await app.evaluate(`window.licenseState && window.licenseState.trialUsed`);
-      assert.strictEqual(usedAfter1, 2, `第 1 次匯出 2 張後累計應為 2，實際為 ${usedAfter1}`);
+      assert.strictEqual(usedAfter1, 4, `第 1 次匯出 4 張後累計應為 4，實際為 ${usedAfter1}`);
 
-      // 第 2 次匯出 1 張（累計 3/3）
-      await exportBatchAndWaitZip([[0.15, 0.55, 0.50, 0.88]], 2);
+      // 第 2 次匯出 4 張（累計 8/10）
+      await exportBatchAndWaitZip(fourQuadrants, 2);
       const usedAfter2 = await app.evaluate(`window.licenseState && window.licenseState.trialUsed`);
-      assert.strictEqual(usedAfter2, 3, `第 2 次匯出 1 張後累計應為 3，實際為 ${usedAfter2}`);
+      assert.strictEqual(usedAfter2, 8, `第 2 次匯出 4 張後累計應為 8，實際為 ${usedAfter2}`);
 
-      // 第 3 次嘗試匯出 1 張 -> 必須立即被 Freemium 攔截且隱藏樣本按鈕
+      // 第 3 次匯出 2 張（累計 10/10）
+      await exportBatchAndWaitZip([[0.10, 0.10, 0.42, 0.42], [0.55, 0.10, 0.88, 0.42]], 3);
+      const usedAfter3 = await app.evaluate(`window.licenseState && window.licenseState.trialUsed`);
+      assert.strictEqual(usedAfter3, 10, `第 3 次匯出 2 張後累計應為 10，實際為 ${usedAfter3}`);
+
+      // 第 4 次嘗試匯出 1 張（先清成 1 個框）-> 必須立即被 Freemium 攔截且隱藏樣本按鈕
+      await app.evaluate(`document.getElementById('menuItemClearRegions').click()`);
+      await app.waitFor(`document.querySelectorAll('#regionList .region-row').length === 0`, 4000);
+      await app.dragOnMainCanvas(0.15, 0.15, 0.50, 0.50);
+      await app.waitFor(`document.querySelectorAll('#regionList .region-row').length === 1`, 5000);
+
       await app.evaluate(`document.getElementById('exportAllZipBtn').click()`);
       await app.waitFor(`document.getElementById('freemiumModal').classList.contains('visible')`, 5000);
 
@@ -896,7 +937,7 @@ async function runTests() {
         };
       })()`);
 
-      assert.strictEqual(gateState.modalVisible, true, '滿 3 張後單張匯出必須彈出 freemiumModal');
+      assert.strictEqual(gateState.modalVisible, true, '滿 10 張後單張匯出必須彈出 freemiumModal');
       assert.strictEqual(gateState.noticeDisplay, 'block', '必須顯示試用額度已用盡提示');
       assert.strictEqual(gateState.sampleBtnDisplay, 'none', '必須隱藏免費樣本匯出按鈕');
       assert.strictEqual(app.cdp.exceptions.length, 0, `不應出現 JS 例外: ${app.cdp.exceptions.join('; ')}`);
