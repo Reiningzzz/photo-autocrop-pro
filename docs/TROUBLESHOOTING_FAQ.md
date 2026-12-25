@@ -2,7 +2,7 @@
 
 > [繁體中文版本請參閱 (Traditional Chinese Version)](TROUBLESHOOTING_FAQ_zh-TW.md)
 
-**Version**: v1.0.0 Commercial Release  
+**Version**: v1.0.4 Commercial Release  
 **Support Team**: PhotoAutoCrop Pro Technical Assistance  
 **Service Commitment**: 30-Day Money-Back Guarantee • Fast 1-on-1 Support
 

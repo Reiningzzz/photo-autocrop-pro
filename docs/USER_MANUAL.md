@@ -2,7 +2,7 @@
 
 > [繁體中文版本請參閱 (Traditional Chinese Version)](USER_MANUAL_zh-TW.md)
 
-**Version**: v1.0.0 Commercial Release  
+**Version**: v1.0.4 Commercial Release  
 **Platforms**: Windows 10/11 (64-bit) & macOS 11+ (Apple Silicon & Intel)  
 **Core Guarantee**: Zero-Cloud Leak — 100% on-device local computation. Your photos never leave your machine.
 
@@ -47,9 +47,9 @@
 └────────────────────────┘      └────────────────────────┘      └────────────────────────┘
 ```
 
-1. **Step 1: Launch & License Activation**
-   - Double-click `PhotoAutoCrop-Pro-Setup-1.0.0.exe` or `PhotoAutoCrop-Pro-Portable.exe`.
-   - If prompted with trial mode (3-photo trial), click **Activate License**, paste your 32-character key from your Gumroad receipt email, and hit Enter.
+1. **Step 1: Launch & Free Trial / License Activation**
+   - Double-click `PhotoAutoCrop-Pro-Setup-1.0.4.exe` or `PhotoAutoCrop-Pro-Portable.exe`.
+   - Unlicensed mode includes a **10-photo cumulative free trial** at full 300 DPI. To unlock unlimited exports, click **Activate License**, paste your 32-character key from your Gumroad receipt email, and hit Enter.
 2. **Step 2: Drag & Drop Photos**
    - Drag photo files or entire folders into the central drop zone.
    - The engine automatically detects individual photos, overlays 4-corner bounding polygons, and displays cropped previews in real time.
@@ -181,7 +181,8 @@ Switch languages at any time from the top-right globe dropdown menu. Preferences
 
 ## Chapter 9: License Management, Offline Grace Period & Support
 
-- **One-Time Purchase**: Valid for lifetime use on up to 3 personal machines.
+- **One-Time Purchase**: Valid for lifetime use on 1 device (Personal Standard) or up to 3 devices (Pro Powerpack).
+- **Gumroad Storefront**: `https://tonyverse038.gumroad.com/l/photocrop-pro`
 - **30-Day Offline Grace Period**: Once activated, the software stores an encrypted local license token allowing complete offline operations for up to 30 consecutive days before requiring an optional network refresh.
 - **Customer Support**: `tony041317@gmail.com`
 - **30-Day Money-Back Guarantee**: 100% full refund within 30 days of purchase if you are unsatisfied for any reason.

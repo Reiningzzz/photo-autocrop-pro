@@ -2,8 +2,7 @@
 
 > [繁體中文版本請參閱 (Traditional Chinese Version)](INSTALLATION_GUIDE_zh-TW.md)
 
-Thank you for purchasing **PhotoAutoCrop Pro** on Gumroad!  
-This guide provides non-technical, step-by-step installation instructions for both Windows and macOS, along with clear walkthroughs for first-launch system prompts (Windows Defender SmartScreen and macOS Gatekeeper).
+Welcome to **PhotoAutoCrop Pro**! Whether you are evaluating the 10-photo free trial or activating your Gumroad license, this guide provides non-technical, step-by-step installation instructions for both Windows and macOS, along with clear walkthroughs for first-launch system prompts (Windows Defender SmartScreen and macOS Gatekeeper).
 
 ---
 
@@ -18,7 +17,7 @@ This guide provides non-technical, step-by-step installation instructions for bo
 ## 🖥️ Windows Installation & SmartScreen Walkthrough
 
 ### 1. Choosing Your Edition
-- **Recommended for Daily Use**: `PhotoAutoCrop-Pro-Setup-1.0.0.exe`  
+- **Recommended for Daily Use**: `PhotoAutoCrop-Pro-Setup-1.0.4.exe`  
   Standard Windows installer. Installs cleanly to your user profile (`%LOCALAPPDATA%`), requires no Administrator privileges, and creates desktop shortcuts and Start Menu entries automatically.
 - **Recommended for Portable / USB Use**: `PhotoAutoCrop-Pro-Portable.exe`  
   Single standalone executable. Runs immediately from any USB flash drive or external SSD without touching the Windows Registry or leaving traces.
@@ -48,7 +47,7 @@ PhotoAutoCrop Pro is a 100% on-device tool. Because independent release builds d
 │  [ More info ] <────────────────────────────┘          │
 │                                                        │
 │  ────────────────────────────────────────────────────  │
-│  App:        PhotoAutoCrop-Pro-Setup-1.0.0.exe         │
+│  App:        PhotoAutoCrop-Pro-Setup-1.0.4.exe         │
 │  Publisher:  Unknown Publisher (Indie Developer)       │
 │                                                        │
 │                  👉 Step 2: Click the bottom button ──┐│
@@ -68,8 +67,8 @@ PhotoAutoCrop Pro is a 100% on-device tool. Because independent release builds d
 
 ### 1. Architecture Selection & Installation
 1. Download the file corresponding to your Mac's processor:
-   - **Apple Silicon (M1 / M2 / M3 / M4 chips)**: `PhotoAutoCrop-Pro-Mac-1.0.0-arm64.dmg` (native performance, instant launch).
-   - **Intel-based Macs**: `PhotoAutoCrop-Pro-Mac-1.0.0-x64.dmg`.
+   - **Apple Silicon (M1 / M2 / M3 / M4 chips)**: `PhotoAutoCrop-Pro-Mac-1.0.4-arm64.dmg` (native performance, instant launch).
+   - **Intel-based Macs**: `PhotoAutoCrop-Pro-Mac-1.0.4-x64.dmg`.
 2. Double-click the `.dmg` file, then drag the **PhotoAutoCrop Pro** icon into your **Applications** folder.
 
 ---
@@ -103,11 +102,11 @@ To guarantee that your downloaded installer has not been tampered with or corrup
 
 - **Windows PowerShell**:
   ```powershell
-  Get-FileHash -Algorithm SHA256 PhotoAutoCrop-Pro-Setup-1.0.0.exe
+  Get-FileHash -Algorithm SHA256 PhotoAutoCrop-Pro-Setup-1.0.4.exe
   ```
 - **macOS Terminal**:
   ```bash
-  shasum -a 256 PhotoAutoCrop-Pro-Mac-1.0.0-arm64.dmg
+  shasum -a 256 PhotoAutoCrop-Pro-Mac-1.0.4-arm64.dmg
   ```
 
 ---

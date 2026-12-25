@@ -1,6 +1,6 @@
 # PhotoAutoCrop Pro — 旗艦使用手冊 (User Manual)
 
-> **版本**：v1.0.0 Commercial Release  
+> **版本**：v1.0.4 Commercial Release  
 > **適用平台**：Windows 10/11 (64-bit) & macOS 11+ (Apple Silicon / Intel)  
 > **核心承諾**：Zero-Cloud Leak 100% 離線運算，照片 1 Byte 都不離開您的電腦
 
@@ -44,9 +44,9 @@
 └─────────────────┘       └─────────────────┘       └─────────────────┘
 ```
 
-1. **第 1 步：啟動軟體與啟用金鑰**
+1. **第 1 步：啟動軟體與免費試用／啟用金鑰**
    - 雙擊開啟 `PhotoAutoCrop-Pro-Portable.exe` 或從開始功能表啟動。
-   - 介面右上角若顯示「試用版（可試用 3 張）」，點擊「**啟用授權**」，貼上 Gumroad 購買收據中的 32 碼金鑰，按下 Enter 即可解除限制。
+   - 未輸入金鑰預設可享 **累計 10 張免費試用**（完整 300 DPI 無浮水印）；若已購買，點擊「**啟用授權**」，貼上 Gumroad 購買收據中的 32 碼金鑰，按下 Enter 即可解鎖無限批次處理。
 2. **第 2 步：拖入翻拍照**
    - 直接將拍攝好的相片檔案（或整個資料夾）拖曳進軟體中央虛線區域。
    - 系統即時啟動批次偵測，照片下方會立即出現裁切預覽縮圖與四角定位框。
@@ -181,5 +181,5 @@ PhotoAutoCrop Pro 內建完整的全域國際化 (i18n) 引擎，包含 275+ 個
 
 ## 📞 技術支援與官方諮詢
 - **官方支援信箱**：`tony041317@gmail.com`
-- **Gumroad 產品主頁**：`https://gumroad.com/l/photocrop-pro`
+- **Gumroad 產品主頁**：`https://tonyverse038.gumroad.com/l/photocrop-pro`
 - **售後承諾**：享有 30 天無條件全額退款保證，請安心使用！

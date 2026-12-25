@@ -1,7 +1,6 @@
 # PhotoAutoCrop Pro — 安裝與安全性信任指引 (Installation & Security Guide)
 
-感謝您在 Gumroad 支持 **PhotoAutoCrop Pro**！  
-本指南為非技術使用者提供 Windows 與 macOS 的安裝步驟說明，以及首次執行時系統安全提示（Windows Defender SmartScreen / macOS Gatekeeper）的安心放行步驟。
+歡迎使用 **PhotoAutoCrop Pro**！無論您是進行 10 張免費試用體驗或準備啟用 Gumroad 授權，本指南均提供 Windows 與 macOS 的詳細安裝步驟，以及首次執行時系統安全提示（Windows Defender SmartScreen / macOS Gatekeeper）的安心放行說明。
 
 ---
 
@@ -16,7 +15,7 @@
 ## 🖥️ Windows 安裝與 SmartScreen 藍色視窗安心放行
 
 ### 1. 安裝版本選擇建議
-- **日常使用推薦**：`PhotoAutoCrop-Pro-Setup-1.0.0.exe`  
+- **日常使用推薦**：`PhotoAutoCrop-Pro-Setup-1.0.4.exe`  
   自動安裝至本機使用者目錄（`%LOCALAPPDATA%`），無需管理員提權，桌面自動建立高清圖示捷徑與開始功能表連結。
 - **隨身行動推薦**：`PhotoAutoCrop-Pro-Portable.exe`  
   單一免安裝執行檔，直接放進隨身碟隨插即用，不更動任何系統登錄檔。
@@ -52,7 +51,7 @@ PhotoAutoCrop Pro 為純本機離線桌面工具。由於獨立發行版本未�
 │  [ 其他資訊 / More info ] <──────┘                     │
 │                                                        │
 │  ────────────────────────────────────────────────────  │
-│  應用程式: PhotoAutoCrop-Pro-Setup-1.0.0.exe           │
+│  應用程式: PhotoAutoCrop-Pro-Setup-1.0.4.exe           │
 │  發行者:   未知的發行者 (獨立開發者)                   │
 │                                                        │
 │                  👉 第二步：點擊右下角按鈕 ──┐         │
@@ -71,8 +70,8 @@ PhotoAutoCrop Pro 為純本機離線桌面工具。由於獨立發行版本未�
 
 ### 1. 晶片架構選擇與安裝步驟
 1. 依據您的 Mac 晶片下載對應安裝檔案：
-   - **Apple Silicon（M1 / M2 / M3 / M4 系列晶片）**：請下載 `PhotoAutoCrop-Pro-Mac-1.0.0-arm64.dmg`（原生架構、秒速啟動、效能最高）。
-   - **Intel 晶片 Mac**：請下載 `PhotoAutoCrop-Pro-Mac-1.0.0-x64.dmg`。
+   - **Apple Silicon（M1 / M2 / M3 / M4 系列晶片）**：請下載 `PhotoAutoCrop-Pro-Mac-1.0.4-arm64.dmg`（原生架構、秒速啟動、效能最高）。
+   - **Intel 晶片 Mac**：請下載 `PhotoAutoCrop-Pro-Mac-1.0.4-x64.dmg`。
 2. 雙擊開啟 `.dmg` 檔案，將 **PhotoAutoCrop Pro** 圖示拖入 **Applications (應用程式)** 資料夾。
 
 ---
@@ -106,11 +105,11 @@ xattr -cr "/Applications/PhotoAutoCrop Pro.app"
 
 - **Windows PowerShell 校驗指令**：
   ```powershell
-  Get-FileHash -Algorithm SHA256 PhotoAutoCrop-Pro-Setup-1.0.0.exe
+  Get-FileHash -Algorithm SHA256 PhotoAutoCrop-Pro-Setup-1.0.4.exe
   ```
 - **macOS Terminal 校驗指令**：
   ```bash
-  shasum -a 256 PhotoAutoCrop-Pro-Mac-1.0.0-arm64.dmg
+  shasum -a 256 PhotoAutoCrop-Pro-Mac-1.0.4-arm64.dmg
   ```
 
 ---

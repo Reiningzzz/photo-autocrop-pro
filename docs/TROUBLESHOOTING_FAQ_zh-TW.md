@@ -1,6 +1,6 @@
 # PhotoAutoCrop Pro — 售後支援與常見問題排解手冊 (Troubleshooting & FAQ)
 
-> **版本**：v1.0.0 Commercial Release  
+> **版本**：v1.0.4 Commercial Release  
 > **維護團隊**：PhotoAutoCrop Pro 官方客服與技術支援團隊  
 > **服務承諾**：30 天無條件退款保證・VIP 1 對 1 快速回應
 

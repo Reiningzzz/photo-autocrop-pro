@@ -1,14 +1,14 @@
 # PhotoAutoCrop Pro — 實體老相簿翻拍與多照片批次自動拉平裁切工作台
 
-> **Desktop Pro Edition • Commercial Release v1.0.0**  
+> **Desktop Pro Edition • Commercial Release v1.0.4**  
 > 專為智慧型手機翻拍實體老相簿、拍立得與珍貴歷史記憶數位化設計的**全自動多照片辨識、透視拉平與批次裁切桌面工作台**。  
 > 支援一次翻拍整頁相簿（包含多張照片），系統在 1 秒內自動將每張照片分割開來、消除手機俯拍視角的梯形透視變形、自動擺正朝向並注入專業 300 DPI 印刷標籤！
 
-[![Release](https://img.shields.io/badge/Release-v1.0.0-emerald.svg)](https://gumroad.com/l/photocrop-pro)
+[![Release](https://img.shields.io/badge/Release-v1.0.4-emerald.svg)](https://github.com/Reiningzzz/photo-autocrop-pro/releases/tag/v1.0.4)
 [![Privacy](https://img.shields.io/badge/Privacy-100%25%20Zero--Cloud-blue.svg)](PRIVACY.md)
 [![License](https://img.shields.io/badge/License-Commercial%20EULA-orange.svg)](LICENSE.md)
 [![Docs](https://img.shields.io/badge/Docs-User%20Manual-purple.svg)](docs/USER_MANUAL.md)
-[![BDD Tests](https://img.shields.io/badge/BDD%20Tests-41%2F41%20Passing-brightgreen.svg)](test/qa-bdd-test-suite.js)
+[![BDD Tests](https://img.shields.io/badge/BDD%20Tests-42%2F42%20Passing-brightgreen.svg)](test/qa-bdd-test-suite.js)
 
 ---
 
@@ -33,12 +33,12 @@
 
 ## 📦 商業授權與定價階梯 (Pricing Tiers)
 
-官方購買網址：[https://gumroad.com/l/photocrop-pro](https://gumroad.com/l/photocrop-pro)
+官方購買網址：[https://tonyverse038.gumroad.com/l/photocrop-pro](https://tonyverse038.gumroad.com/l/photocrop-pro) （免費試用 10 張下載頁：[https://reiningzzz.github.io/photo-autocrop-pro/](https://reiningzzz.github.io/photo-autocrop-pro/) ）
 
 | 方案 | 價格 | 設備席位 | 商業權益與核心功能 | 適用對象 |
 | :--- | :---: | :---: | :--- | :--- |
-| **個人標準版**<br>(Personal Standard) | **$19 USD**<br>(一次買斷) | 1 台設備 | • 核心多照片自動偵測、透視拉平與批次裁切<br>• iPhone HEIC 免轉檔支援<br>• 300 DPI 印刷標籤注入<br>• Corner Patrol 與 3X 放大鏡微調<br>• 終身免費小版本修復（個人非商業用途） | 個人與家庭老相簿數位化整理 |
-| **專業進階版**<br>(Pro Studio Powerpack) | **$39 USD**<br>(一次買斷，原價 $49) | **3 台設備** | • **包含標準版所有功能**<br>• **相簿版型記憶引擎 (Layout Memory)**<br>• **跨電腦隨身專案檔 (.pacproj)**<br>• **商業營運與委託代工授權 (Commercial Studio License)**<br>• 批次流水序號客製化編排<br>• VIP 優先 1 對 1 官方技術支援 | 攝影工作室、檔案典藏館、代工服務商、重度收藏家 |
+| **個人標準版**<br>(Personal Standard) | **$19 USD**<br>(一次買斷) | 1 台設備 | • 完整離線工作台（多照片偵測、透視拉平與批次裁切）<br>• iPhone HEIC 免轉檔、300 DPI 與 EXIF 保留<br>• Corner Patrol、3X 放大鏡與相簿版型記憶 (Layout Memory)<br>• 跨電腦隨身專案檔 (`.pacproj`)<br>• 終身免費小版本修復（個人非商業用途） | 個人與家庭老相簿數位化整理 |
+| **專業進階版**<br>(Pro Powerpack) | **$39 USD**<br>(一次買斷，原價 $49) | **3 台設備** | • **包含個人標準版所有功能**<br>• **商業營運與委託代工授權 (Commercial Studio License)**<br>• **VIP 優先 1 對 1 官方技術支援**<br>• 優先取得未來重大版本更新 | 攝影工作室、檔案典藏館、代工服務商、多機作業用戶 |
 
 > 🛡️ **售後承諾**：享有 **30 天無條件全額退款保證** 與 **30 天離線使用寬限憑證**。
 
@@ -47,13 +47,13 @@
 ## 🚀 快速安裝與使用
 
 ### 方式一：Windows 雙版本安裝 (最推薦)
-- **日常使用推薦**：執行 **`PhotoAutoCrop-Pro-Setup-1.0.0.exe`**，自動安裝並建立桌面與開始功能表捷徑。
+- **日常使用推薦**：執行 **`PhotoAutoCrop-Pro-Setup-1.0.4.exe`**，自動安裝並建立桌面與開始功能表捷徑。
 - **隨身行動推薦**：執行免安裝綠色便攜版 **`PhotoAutoCrop-Pro-Portable.exe`**，插上隨身碟即可直接使用。
 - *若出現 Windows SmartScreen 藍色提示，請點擊「其他資訊 (More info)」➔「仍要執行 (Run anyway)」即可正常啟動（詳見 [START_HERE.html](START_HERE.html) 或 [INSTALLATION_GUIDE.md](docs/INSTALLATION_GUIDE.md)）。*
 
 ### 方式二：macOS 獨立應用程式 (.DMG)
-- **Apple Silicon (M1/M2/M3/M4)**：下載 `PhotoAutoCrop-Pro-Mac-1.0.0-arm64.dmg`。
-- **Intel Mac**：下載 `PhotoAutoCrop-Pro-Mac-1.0.0-x64.dmg`。
+- **Apple Silicon (M1/M2/M3/M4)**：下載 `PhotoAutoCrop-Pro-Mac-1.0.4-arm64.dmg`。
+- **Intel Mac**：下載 `PhotoAutoCrop-Pro-Mac-1.0.4-x64.dmg`。
 - 將圖示拖入 Applications (應用程式) 資料夾。首次啟動按住 `Control` 鍵點選「打開」即可。
 - *若出現「已損壞」或 Gatekeeper 嚴格攔截，可於終端機執行 `xattr -cr "/Applications/PhotoAutoCrop Pro.app"` 移除隔離屬性（詳見 [START_HERE.html](START_HERE.html) 或 [INSTALLATION_GUIDE.md](docs/INSTALLATION_GUIDE.md)）。*
 
@@ -86,7 +86,7 @@ PhotoAutoCrop-Pro/
 ├── js/                              # 前端核心演算法庫 (detector, smart_snap, layout_memory, i18n)
 ├── libs/                            # 離線高效能第三方庫 (OpenCV WASM, libheif, pico.js)
 ├── scripts/                         # 自動化工具腳本 (打包、混淆保護、行銷圖渲染)
-├── test/                            # 41 項 BDD 自動化驗收與壓力測試套件
+├── test/                            # 42 項 BDD 自動化驗收與壓力測試套件
 ├── index.html                       # 主工作台應用程式介面
 ├── style.css                        # 現代暗黑玻璃擬態樣式系統
 ├── main.js                          # Electron 桌面主進程
