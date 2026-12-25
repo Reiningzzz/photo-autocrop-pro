@@ -829,6 +829,86 @@ async function runTests() {
     }
   }
 
+  // ── Case E: 累計 3 張免費試用跨次累加與滿額強制阻斷 ──
+  {
+    const name = 'Case E: 非 PRO 試用版跨次累計匯出達 3 張後，第 4 張（單次 1 張）立即攔截且隱藏樣本按鈕';
+    let app = null;
+    try {
+      app = await launchElectronApp();
+      await importSampleAndWait(app);
+
+      // 輔助：執行一次 N 個框之 ZIP 匯出並等待新 ZIP 產出
+      async function exportBatchAndWaitZip(boxCoords, expectedNewZipIdx) {
+        await app.evaluate(`document.getElementById('menuItemClearRegions').click()`);
+        await app.waitFor(`document.querySelectorAll('#regionList .region-row').length === 0`, 4000);
+        for (const [x1, y1, x2, y2] of boxCoords) {
+          await app.dragOnMainCanvas(x1, y1, x2, y2);
+        }
+        await app.waitFor(`document.querySelectorAll('#regionList .region-row').length === ${boxCoords.length}`, 5000);
+
+        for (const existing of fs.readdirSync(app.tempDownload)) {
+          try { fs.unlinkSync(path.join(app.tempDownload, existing)); } catch (_) {}
+        }
+        await app.evaluate(`document.getElementById('exportAllZipBtn').click()`);
+        await app.waitFor(`document.getElementById('exportReviewModal').classList.contains('visible')`, 8000);
+        await sleep(250);
+        await app.evaluate(`document.getElementById('confirmFinalExportBtn').click()`);
+
+        const dlStart = Date.now();
+        let ok = false;
+        while (Date.now() - dlStart < 25000) {
+          const zips = fs.readdirSync(app.tempDownload).filter(f => f.toLowerCase().endsWith('.zip') && !f.endsWith('.crdownload'));
+          const modalClosed = await app.evaluate(`!document.getElementById('exportReviewModal').classList.contains('visible')`);
+          if (zips.length >= 1 && modalClosed) {
+            const st = fs.statSync(path.join(app.tempDownload, zips[0]));
+            if (st.size > 0) {
+              ok = true;
+              break;
+            }
+          }
+          await sleep(250);
+        }
+        assert.ok(ok, `第 ${expectedNewZipIdx} 次試用匯出必須成功完成並產出 ZIP`);
+      }
+
+      // 第 1 次匯出 2 張（累計 2/3）
+      await exportBatchAndWaitZip([[0.10, 0.10, 0.42, 0.42], [0.55, 0.10, 0.88, 0.42]], 1);
+      const usedAfter1 = await app.evaluate(`window.licenseState && window.licenseState.trialUsed`);
+      assert.strictEqual(usedAfter1, 2, `第 1 次匯出 2 張後累計應為 2，實際為 ${usedAfter1}`);
+
+      // 第 2 次匯出 1 張（累計 3/3）
+      await exportBatchAndWaitZip([[0.15, 0.55, 0.50, 0.88]], 2);
+      const usedAfter2 = await app.evaluate(`window.licenseState && window.licenseState.trialUsed`);
+      assert.strictEqual(usedAfter2, 3, `第 2 次匯出 1 張後累計應為 3，實際為 ${usedAfter2}`);
+
+      // 第 3 次嘗試匯出 1 張 -> 必須立即被 Freemium 攔截且隱藏樣本按鈕
+      await app.evaluate(`document.getElementById('exportAllZipBtn').click()`);
+      await app.waitFor(`document.getElementById('freemiumModal').classList.contains('visible')`, 5000);
+
+      const gateState = await app.evaluate(`(() => {
+        const modal = document.getElementById('freemiumModal');
+        const notice = document.getElementById('freemiumExhaustedNotice');
+        const sampleBtn = document.getElementById('freemiumExportSampleBtn');
+        return {
+          modalVisible: modal && modal.classList.contains('visible'),
+          noticeDisplay: notice ? getComputedStyle(notice).display : null,
+          sampleBtnDisplay: sampleBtn ? getComputedStyle(sampleBtn).display : null
+        };
+      })()`);
+
+      assert.strictEqual(gateState.modalVisible, true, '滿 3 張後單張匯出必須彈出 freemiumModal');
+      assert.strictEqual(gateState.noticeDisplay, 'block', '必須顯示試用額度已用盡提示');
+      assert.strictEqual(gateState.sampleBtnDisplay, 'none', '必須隱藏免費樣本匯出按鈕');
+      assert.strictEqual(app.cdp.exceptions.length, 0, `不應出現 JS 例外: ${app.cdp.exceptions.join('; ')}`);
+
+      logPass(name);
+    } catch (err) {
+      logFail(name, err);
+    } finally {
+      if (app) await app.cleanup();
+    }
+  }
+
   console.log(`\n${colors.cyan}${colors.bold}═══════════════════════════════════════════════════════════════${colors.reset}`);
   console.log(`  實機測試總計: ${passed + failed} | 通過: ${passed} | 失敗: ${failed}`);
   console.log(`${colors.cyan}${colors.bold}═══════════════════════════════════════════════════════════════${colors.reset}\n`);

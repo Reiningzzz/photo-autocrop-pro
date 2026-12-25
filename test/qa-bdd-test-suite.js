@@ -14,6 +14,7 @@ const assert = require('assert');
 const http = require('http');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const vm = require('vm');
 const serverModule = require('../server');
 const { I18N_LOCALES, I18nManager } = require('../js/i18n');
@@ -192,9 +193,13 @@ async function runAllTests() {
     assert.strictEqual(sandbox.freemiumModal.classList.contains('visible'), true, '必須彈出 Freemium 升級提示彈窗');
     assert.strictEqual(sandbox.freemiumSelectedCount.textContent, 5, '彈窗應精確顯示目前選取的相片張數 5');
 
-    // 測試 B：驗證「前往 Gumroad 購買」按鈕綁定之網址
+    // 測試 B：驗證「前往 Gumroad 購買」按鈕綁定之網址與 UTM
     sandbox.freemiumBuyBtn.onclick();
-    assert.strictEqual(sandbox.window.openUrl, 'https://gumroad.com/l/photocrop-pro', '購買按鈕必須導向 photocrop-pro 官方商店');
+    assert.strictEqual(
+      sandbox.window.openUrl,
+      'https://tonyverse038.gumroad.com/l/photocrop-pro?utm_source=app&utm_medium=freemium_gate',
+      '購買按鈕必須導向 photocrop-pro 官方商店並附帶來源 UTM'
+    );
 
     // 測試 C：模擬點擊「匯出試用樣本」按鈕
     sandbox.freemiumExportSampleBtn.onclick();
@@ -207,6 +212,133 @@ async function runAllTests() {
     let proApproved = null;
     sandbox.checkFreemiumGate(rawItems, (approved) => { proApproved = approved; });
     assert.strictEqual(proApproved.length, 5, 'PRO 版狀態應直接放行全部 5 張相片，不觸發攔截');
+  });
+
+  await test('Feature 01', '場景: 累計試用 3 張滿額阻斷、後端 HMAC 防竄改與跨次累計持久化', async () => {
+    const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+    const match = indexHtml.match(/(function checkFreemiumGate\s*\([\s\S]*?\n    \})/);
+    assert.ok(match, 'index.html 必須具備 checkFreemiumGate 函式');
+
+    // 1. 前端沙箱驗證：已用 2 張 (剩 1 張) 與已用 3 張 (剩 0 張)
+    const exhaustedEl = { style: { display: 'none' } };
+    const sampleBtn = { style: { display: '' }, textContent: '' };
+    const sandbox = {
+      licenseState: { isPro: false, trialLimit: 3, trialUsed: 2 },
+      freemiumSelectedCount: { textContent: 0 },
+      freemiumModal: {
+        style: { display: 'none' },
+        classList: {
+          classes: new Set(),
+          add(c) { this.classes.add(c); },
+          remove(c) { this.classes.delete(c); },
+          contains(c) { return this.classes.has(c); }
+        }
+      },
+      freemiumBuyBtn: {},
+      freemiumEnterKeyBtn: {},
+      freemiumExportSampleBtn: sampleBtn,
+      pendingExportAction: null,
+      document: {
+        getElementById: (id) => (id === 'freemiumExhaustedNotice' ? exhaustedEl : null)
+      },
+      window: { openUrl: null, open(url) { this.openUrl = url; } },
+      showSafeToast: () => {},
+      closeFreemiumModal: () => { sandbox.freemiumModal.classList.remove('visible'); },
+      openLicenseModal: () => {}
+    };
+    vm.createContext(sandbox);
+    vm.runInContext(match[1], sandbox);
+
+    // 剩餘 1 張時選 1 張 -> 直接放行
+    let singleApproved = null;
+    sandbox.checkFreemiumGate([{ id: 'p1' }], (items) => { singleApproved = items; });
+    assert.strictEqual(singleApproved.length, 1, '剩餘 1 張時匯出 1 張應直接放行');
+
+    // 剩餘 1 張時選 2 張 -> 攔截並允許匯出剩餘 1 張
+    let partialApproved = null;
+    sandbox.checkFreemiumGate([{ id: 'p1' }, { id: 'p2' }], (items) => { partialApproved = items; });
+    assert.strictEqual(partialApproved, null, '超過剩餘額度時不可直接放行');
+    assert.strictEqual(exhaustedEl.style.display, 'none', '仍有剩餘額度時不顯示額度用盡提示');
+    assert.strictEqual(sampleBtn.style.display, '', '仍有剩餘額度時應保留樣本按鈕');
+    sampleBtn.onclick();
+    assert.strictEqual(partialApproved.length, 1, '樣本按鈕應僅放行剩餘 1 張');
+
+    // 累計滿 3 張 (剩 0 張) 時選 1 張 -> 強制攔截並隱藏樣本按鈕
+    sandbox.licenseState.trialUsed = 3;
+    let blockedApproved = null;
+    sandbox.checkFreemiumGate([{ id: 'p1' }], (items) => { blockedApproved = items; });
+    assert.strictEqual(blockedApproved, null, '累計滿 3 張後連單張匯出都必須阻斷');
+    assert.strictEqual(sandbox.freemiumModal.classList.contains('visible'), true, '必須彈出升級視窗');
+    assert.strictEqual(exhaustedEl.style.display, 'block', '必須顯示試用額度已用盡提示');
+    assert.strictEqual(sampleBtn.style.display, 'none', '必須隱藏樣本匯出按鈕');
+    sampleBtn.onclick();
+    assert.strictEqual(blockedApproved, null, '即使觸發樣本按鈕回呼也不得放行');
+
+    // 2. 後端 API + trial_usage.json HMAC 防偽驗證（完成後還原環境）
+    const origConfig = serverModule.readLicenseConfig();
+    const home = process.env.HOME || os.homedir() || '';
+    const configBase = process.env.APPDATA ||
+      (process.platform === 'darwin'
+        ? path.join(home, 'Library', 'Application Support')
+        : path.join(home, '.config'));
+    const trialFile = path.join(configBase, 'PhotoAutoCrop', 'trial_usage.json');
+    const hadTrialFile = fs.existsSync(trialFile);
+    const origTrialContent = hadTrialFile ? fs.readFileSync(trialFile, 'utf8') : null;
+    const testPort = 3399;
+    let testServer = null;
+
+    const reqJson = (method, p, body) => new Promise((resolve, reject) => {
+      const req = http.request({ host: '127.0.0.1', port: testPort, path: p, method, headers: body ? { 'Content-Type': 'application/json' } : {} }, (res) => {
+        let raw = '';
+        res.on('data', c => raw += c);
+        res.on('end', () => resolve({ status: res.statusCode, data: JSON.parse(raw) }));
+      });
+      req.on('error', reject);
+      if (body) req.write(JSON.stringify(body));
+      req.end();
+    });
+
+    try {
+      serverModule.saveLicenseConfig({ isPro: false, licenseKey: '', verifiedAt: '', email: '' });
+      if (fs.existsSync(trialFile)) fs.unlinkSync(trialFile);
+      const srv = await new Promise((resolve, reject) => {
+        serverModule.startServer(testPort, (err, res) => (err ? reject(err) : resolve(res)));
+      });
+      testServer = srv.server;
+
+      const s0 = await reqJson('GET', '/api/license-status');
+      assert.strictEqual(s0.data.trialUsed, 0);
+      assert.strictEqual(s0.data.trialRemaining, 3);
+
+      const u1 = await reqJson('POST', '/api/trial-usage', { exportedCount: 2 });
+      assert.strictEqual(u1.data.trialUsed, 2);
+      assert.strictEqual(u1.data.trialRemaining, 1);
+
+      // 重置授權不應清除累計試用次數
+      await reqJson('POST', '/api/clear-license');
+      const sAfterClear = await reqJson('GET', '/api/license-status');
+      assert.strictEqual(sAfterClear.data.trialUsed, 2, 'clear-license 不可歸零試用次數');
+
+      const u2 = await reqJson('POST', '/api/trial-usage', { exportedCount: 1 });
+      assert.strictEqual(u2.data.trialUsed, 3);
+      assert.strictEqual(u2.data.trialRemaining, 0);
+
+      // 竄改 trial_usage.json 企圖歸零 -> 必須判定 tampered 並鎖定為 3
+      const rawTrial = JSON.parse(fs.readFileSync(trialFile, 'utf8'));
+      rawTrial.used = 0;
+      fs.writeFileSync(trialFile, JSON.stringify(rawTrial, null, 2), 'utf8');
+      const tamperedCheck = serverModule.readTrialUsage();
+      assert.strictEqual(tamperedCheck.tampered, true, '竄改 trial_usage.json 必須被 HMAC 識別');
+      assert.strictEqual(tamperedCheck.used, 3, '被竄改後必須鎖定為已用盡上限');
+    } finally {
+      serverModule.saveLicenseConfig(origConfig);
+      if (hadTrialFile) {
+        fs.writeFileSync(trialFile, origTrialContent, 'utf8');
+      } else if (fs.existsSync(trialFile)) {
+        fs.unlinkSync(trialFile);
+      }
+      if (testServer) testServer.close();
+    }
   });
 
   // ═══════════════════════════════════════════════════════════════

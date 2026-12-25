@@ -7,17 +7,30 @@ body{font-family:Georgia,serif;margin:0;background:#faf6ef;color:#2b2118;line-he
 h1{font-size:2.4rem;line-height:1.2} .sub{font-size:1.15rem;color:#5a4a3a}
 .btn{display:inline-block;margin:10px;padding:16px 28px;border-radius:12px;background:#2b2118;color:#fff;text-decoration:none;font-size:1.1rem}
 .btn.alt{background:#fff;color:#2b2118;border:2px solid #2b2118}
-.steps{text-align:left;max-width:520px;margin:36px auto;background:#fff;padding:24px 32px;border-radius:16px}
+.steps{text-align:left;max-width:560px;margin:28px auto;background:#fff;padding:24px 32px;border-radius:16px}
+.preview{max-width:680px;margin:28px auto 12px;border-radius:14px;overflow:hidden;border:1px solid #e5dccf;box-shadow:0 8px 24px rgba(43,33,24,.08)}
+.preview img{display:block;width:100%;height:auto}
+.install-note{text-align:left;max-width:620px;margin:18px auto 0;background:#f4ede2;border:1px solid #e2d5c3;border-radius:12px;padding:14px 18px;font-size:.9rem;color:#4a3c2f}
+.install-note strong{color:#2b2118}
+.install-note ul{margin:8px 0 0;padding-left:20px}
 small{color:#7a6a5a} .price{font-size:1.3rem;margin-top:40px}
 </style></head><body><div class="wrap">
-<p><small>PHOTOAUTOCROP PRO</small></p>
+<p><small>PHOTOAUTOCROP PRO · v1.0.3</small></p>
 <h1>Old albums tear.<br>Your photos don't have to.</h1>
 <p class="sub">Photograph one whole album page — PhotoAutoCrop Pro splits and straightens every print. No peeling sticky pages. No scanner. 100% offline on your computer.</p>
 <p><strong>Try 3 photos free. No account, no card.</strong></p>
+<div class="preview"><img src="before-after.png" alt="Before and after comparison showing skewed album page automatically split and straightened at 300 DPI"></div>
 <div id="downloads">
-<a class="btn" data-os="windows" href="https://github.com/Reiningzzz/photo-autocrop-pro/releases/download/v1.0.1/PhotoAutoCrop-Pro-v1.0.1-Windows-Release-Bundle.zip">Download for Windows</a>
-<a class="btn alt" data-os="mac-arm" href="https://github.com/Reiningzzz/photo-autocrop-pro/releases/download/v1.0.1/PhotoAutoCrop-Pro-Mac-1.0.1-arm64.dmg">Download for Mac (Apple Silicon)</a>
-<a class="btn alt" data-os="mac-intel" href="https://github.com/Reiningzzz/photo-autocrop-pro/releases/download/v1.0.1/PhotoAutoCrop-Pro-Mac-1.0.1-x64.dmg">Download for Mac (Intel)</a>
+<a class="btn" data-os="windows" href="https://github.com/Reiningzzz/photo-autocrop-pro/releases/download/v1.0.3/PhotoAutoCrop-Pro-v1.0.3-Windows-Release-Bundle.zip">Download for Windows</a>
+<a class="btn alt" data-os="mac-arm" href="https://github.com/Reiningzzz/photo-autocrop-pro/releases/download/v1.0.3/PhotoAutoCrop-Pro-Mac-1.0.3-arm64.dmg">Download for Mac (Apple Silicon)</a>
+<a class="btn alt" data-os="mac-intel" href="https://github.com/Reiningzzz/photo-autocrop-pro/releases/download/v1.0.3/PhotoAutoCrop-Pro-Mac-1.0.3-x64.dmg">Download for Mac (Intel)</a>
+</div>
+<div class="install-note">
+<strong>First-time launch tip (100% offline desktop app, no code-signing fee markup):</strong>
+<ul>
+<li><strong>Windows:</strong> Unzip the folder and run <code>PhotoAutoCrop-Pro-Portable.exe</code> (or Setup). If Windows Defender SmartScreen appears, click <em>"More info"</em> &rarr; <em>"Run anyway"</em>.</li>
+<li><strong>macOS:</strong> Open the <code>.dmg</code> and drag the app to Applications. On first launch, <em>Right-click (or Control-click)</em> the app &rarr; <em>"Open"</em>.</li>
+</ul>
 </div>
 <div class="steps"><h2>Three steps</h2><ol>
 <li>Photograph a whole album page with your phone.</li>
@@ -28,10 +41,11 @@ small{color:#7a6a5a} .price{font-size:1.3rem;margin-top:40px}
 <p><small>Windows &amp; macOS · 100% offline · 30-day refund</small></p>
 </div>
 <script>
-// UTM passthrough + click measurement hook (方案見 README；部署時接 GA4/Plausible/Cloudflare)
+// UTM passthrough + click measurement hook
 const p=new URLSearchParams(location.search);
 const utm=['utm_source','utm_medium','utm_campaign','utm_content'].filter(k=>p.get(k)).map(k=>k+'='+encodeURIComponent(p.get(k))).join('&');
-if(utm){const b=document.getElementById('buy');b.href+='?'+utm;}
+const b=document.getElementById('buy');
+if(b){b.href+=(utm?('?'+utm):'?utm_source=landing&utm_medium=web');}
 document.querySelectorAll('#downloads a,#buy').forEach(a=>a.addEventListener('click',()=>{
   const ev={event:'cta_click',target:a.dataset.os||'gumroad',source:p.get('utm_source')||'direct',campaign:p.get('utm_campaign')||'',content:p.get('utm_content')||''};
   window.dataLayer=window.dataLayer||[];window.dataLayer.push(ev);console.log(ev);

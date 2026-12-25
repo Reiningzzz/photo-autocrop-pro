@@ -83,6 +83,54 @@ function isFriendsTestEdition() {
 }
 
 const LICENSE_HMAC_SECRET = 'PhotoAutoCrop-Pro-HMAC-License-Secret-2026-ZeroLeak#@!';
+const TRIAL_LIMIT = 3;
+
+/**
+ * 試用累計次數 HMAC-SHA256 簽章產生器 (防手動清零 trial_usage.json)
+ */
+function generateTrialSignature(usedCount) {
+  const normalized = Math.max(0, Math.floor(Number(usedCount) || 0));
+  return crypto.createHmac('sha256', LICENSE_HMAC_SECRET).update(`trial|${normalized}`).digest('hex');
+}
+
+function getTrialUsageFilePath() {
+  return path.join(getUserConfigDir(), 'trial_usage.json');
+}
+
+function readTrialUsage() {
+  try {
+    const file = getTrialUsageFilePath();
+    if (!fs.existsSync(file)) {
+      return { used: 0 };
+    }
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const used = Math.max(0, Math.floor(Number(parsed && parsed.used)));
+    if (!parsed || !Number.isFinite(used) || parsed.signature !== generateTrialSignature(used)) {
+      // 試用紀錄檔遭到竄改或損毀時，視同試用額度已用盡
+      return { used: TRIAL_LIMIT, tampered: true };
+    }
+    return { used };
+  } catch (_) {
+    return { used: TRIAL_LIMIT, tampered: true };
+  }
+}
+
+function saveTrialUsage(usedCount) {
+  try {
+    const file = getTrialUsageFilePath();
+    const used = Math.max(0, Math.floor(Number(usedCount) || 0));
+    const payload = {
+      used,
+      updatedAt: new Date().toISOString(),
+      signature: generateTrialSignature(used)
+    };
+    fs.writeFileSync(file, JSON.stringify(payload, null, 2), 'utf8');
+    return true;
+  } catch (err) {
+    console.error('寫入試用次數失敗:', err);
+    return false;
+  }
+}
 
 /**
  * 本地憑證 HMAC-SHA256 簽名產生器 (防本地 JSON 明文偽造與竄改)
@@ -244,6 +292,8 @@ function createStaticServer() {
           email: 'friends-beta@photoautocrop.pro',
           maskedKey: 'FRND-TEST-FREE-PASS',
           trialLimit: 999999,
+          trialUsed: 0,
+          trialRemaining: 999999,
           verifiedAt: new Date().toISOString(),
           isFriendsEdition: true
         }));
@@ -270,12 +320,18 @@ function createStaticServer() {
         maskedKey = '****';
       }
 
+      const trialUsage = readTrialUsage();
+      const trialUsed = isPro ? 0 : trialUsage.used;
+      const trialRemaining = isPro ? 999999 : Math.max(0, TRIAL_LIMIT - trialUsed);
+
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({
         isPro,
         email: lic.email || '',
         maskedKey,
-        trialLimit: 3,
+        trialLimit: TRIAL_LIMIT,
+        trialUsed,
+        trialRemaining,
         verifiedAt: lic.verifiedAt || ''
       }));
     }
@@ -366,11 +422,72 @@ function createStaticServer() {
       return;
     }
 
-    // ── API 路由 3: 清除授權 (POST /api/clear-license，供測試重置) ──
+    // ── API 路由 3: 清除授權 (POST /api/clear-license，供測試重置；不清除累計試用次數防刷) ──
     if (pathname === '/api/clear-license' && req.method === 'POST') {
       saveLicenseConfig({ isPro: false, licenseKey: '', verifiedAt: '', email: '' });
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ success: true, message: '已成功重置為免費試用模式' }));
+    }
+
+    // ── API 路由 4: 記錄免費試用已匯出張數 (POST /api/trial-usage) ──
+    if (pathname === '/api/trial-usage' && req.method === 'POST') {
+      if (isFriendsTestEdition()) {
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: true, trialLimit: 999999, trialUsed: 0, trialRemaining: 999999 }));
+      }
+
+      const MAX_TRIAL_BODY_BYTES = 16 * 1024;
+      let body = '';
+      let bodyBytes = 0;
+      let aborted = false;
+      req.on('data', (chunk) => {
+        if (aborted) return;
+        bodyBytes += Buffer.isBuffer(chunk) ? chunk.length : Buffer.byteLength(chunk);
+        if (bodyBytes > MAX_TRIAL_BODY_BYTES) {
+          aborted = true;
+          if (!res.headersSent) {
+            res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ success: false, message: 'Payload Too Large' }));
+          }
+          req.destroy();
+          return;
+        }
+        body += chunk;
+      });
+      req.on('end', () => {
+        if (aborted) return;
+        try {
+          const parsed = JSON.parse(body || '{}');
+          const count = Math.floor(Number(parsed.exportedCount) || 0);
+          if (count <= 0) {
+            res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+            return res.end(JSON.stringify({ success: false, message: 'exportedCount must be positive' }));
+          }
+          const lic = readLicenseConfig();
+          const GRACE_PERIOD_MS = 30 * 24 * 60 * 60 * 1000;
+          const verifiedTime = lic.verifiedAt ? new Date(lic.verifiedAt).getTime() : NaN;
+          const diff = isNaN(verifiedTime) ? -1 : Date.now() - verifiedTime;
+          const isPro = !!(lic.isPro && diff >= 0 && diff < GRACE_PERIOD_MS);
+          if (isPro) {
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            return res.end(JSON.stringify({ success: true, trialLimit: TRIAL_LIMIT, trialUsed: 0, trialRemaining: 999999 }));
+          }
+          const current = readTrialUsage().used;
+          const nextUsed = Math.min(999999, current + count);
+          saveTrialUsage(nextUsed);
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({
+            success: true,
+            trialLimit: TRIAL_LIMIT,
+            trialUsed: nextUsed,
+            trialRemaining: Math.max(0, TRIAL_LIMIT - nextUsed)
+          }));
+        } catch (err) {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ success: false, message: 'Invalid JSON payload' }));
+        }
+      });
+      return;
     }
 
     // ── 靜態檔案服務 ──
@@ -490,4 +607,4 @@ if (require.main === module) {
   startServer();
 }
 
-module.exports = { startServer, DEFAULT_PORT, readLicenseConfig, saveLicenseConfig, verifyGumroadLicense, generateLicenseSignature };
+module.exports = { startServer, DEFAULT_PORT, readLicenseConfig, saveLicenseConfig, verifyGumroadLicense, generateLicenseSignature, readTrialUsage, saveTrialUsage, generateTrialSignature, TRIAL_LIMIT };

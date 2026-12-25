@@ -6,6 +6,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.0.3] - 2026-12-25
+
+### Fixed & Improved
+- **Cumulative Trial Enforcement (Freemium Gate)**: Upgraded free trial limit from per-batch (`<= 3` per export) to cumulative 3 photos across exports (`trial_usage.json` protected by HMAC-SHA256 via `POST /api/trial-usage` and `GET /api/license-status`), blocking further exports with exhausted-quota notice once 3 photos are used.
+- **Purchase Link Tracking**: Unified in-app Gumroad store links (`https://tonyverse038.gumroad.com/l/photocrop-pro`) with source UTM parameters (`utm_source=app`).
+- **Landing Page (`docs/index.html`)**: Added real Before/After preview image (`before-after.png`), Windows SmartScreen & macOS Gatekeeper first-launch instructions, default landing UTM attribution, and v1.0.3 release download links.
+- **Internationalization**: Added 7-locale translations for remaining trial count and exhausted notice (`js/i18n.js`).
+
+## [1.0.2] - 2026-12-14
+
+### Fixed
+- Synced `photos[activePhotoIdx].regions` after rotate and approve actions.
+- Handled undo/redo/delete shortcuts in capture phase (`stopImmediatePropagation`) to prevent double-firing.
+- Removed static `data-i18n` from dynamic placeholder nodes, added missing canvas annotation i18n keys across 7 locales, and refreshed export review on `languageChanged`.
+- Prevented batch detection banner flash and premature layout learning when the pending queue is empty.
+
+## [1.0.1] - 2026-12-08
+
+### Fixed
+- Implemented dynamic Gemini `ListModels` selection and 404/429 self-healing with timeout abort guard (`js/gemini_detector.js`, `js/detector.js`).
+- Unblocked Electron window close after export and read bundle version dynamically from `package.json`.
+
 ## [1.0.0] - 2026-10-25 (Commercial Launch Release)
 
 ### Added
