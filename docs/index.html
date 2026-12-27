@@ -55,7 +55,17 @@ const utm=['utm_source','utm_medium','utm_campaign','utm_content'].filter(k=>p.g
 const b=document.getElementById('buy');
 if(b){b.href+=(utm?('?'+utm):'?utm_source=landing&utm_medium=web');}
 document.querySelectorAll('#downloads a,#buy').forEach(a=>a.addEventListener('click',()=>{
-  const ev={event:'cta_click',target:a.dataset.os||'gumroad',source:p.get('utm_source')||'direct',campaign:p.get('utm_campaign')||'',content:p.get('utm_content')||''};
-  window.dataLayer=window.dataLayer||[];window.dataLayer.push(ev);console.log(ev);
+  const target=a.dataset.os||'gumroad';
+  const source=(p.get('utm_source')||'direct').replace(/[^a-z0-9_-]/gi,'').slice(0,32)||'direct';
+  const ev={event:'cta_click',target:target,source:source,campaign:p.get('utm_campaign')||'',content:p.get('utm_content')||''};
+  window.dataLayer=window.dataLayer||[];window.dataLayer.push(ev);
+  // Cloudflare Web Analytics has no custom events / UTM logging; its SPA
+  // tracking records pushState routes, so encode the click as a virtual path
+  // /cta/<target>/<source> (visible in CF dashboard > Paths), then restore URL.
+  try{
+    const orig=location.pathname+location.search;
+    history.pushState(null,'','/photo-autocrop-pro/cta/'+target+'/'+source);
+    setTimeout(()=>{try{history.replaceState(null,'',orig);}catch(e){}},1500);
+  }catch(e){}
 }));
 </script><!-- Cloudflare Web Analytics --><script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "4631acf3e753460aa7e2f21acb82f486"}'></script><!-- End Cloudflare Web Analytics --></body></html>
